@@ -37,6 +37,15 @@ assert len(list((out/'القوالب').rglob('*.svg')))==60
 assert len(list((out/'المعاينات').glob('*.png')))==60
 assert len(list((out/'الطباعة').glob('*.pdf')))==25
 assert len(list((out/'الإطارات').glob('frame_*.png')))==21
+# A portable offline editor for the downloaded archive (no fetch/file:// restrictions).
+page=(out/'index.html').read_text()
+start=page.index("let data=[],assets={},fontCSS='';")
+end=page.index("const $=",start)
+inline='const data='+json.dumps(p['records'],ensure_ascii=False).replace('</','<\\/')+',assets='+json.dumps(p['assets'])+',fontCSS='+json.dumps(p['fontCSS'])+'; const st=document.createElement("style");st.textContent=fontCSS;document.head.append(st);'
+page=page[:start]+inline+page[end:]
+page=page.replace("$('filter').onchange=cards;", "$('filter').onchange=cards;cards();$('loadStatus').textContent='جاهز للعمل دون إنترنت';$('zipLink').style.display='none';")
+page=page.replace("$('pdf').onclick=async e=>{e.preventDefault();const r=await fetch(x.pdf,{method:'HEAD'});if(r.ok){location.href=x.pdf}else{$('status').textContent='ملف PDF قيد التجهيز. حمّل SVG للطباعة أو استخدم الحزمة الكاملة بعد النشر.'}}", "$('pdf').onclick=null")
+(out/'الكتالوج.html').write_text(page)
 (out/'downloads').mkdir(exist_ok=True)
 zpath=out/'downloads'/'الحزمة_الإعلامية_60_المحسنة_V2.zip'
 with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
