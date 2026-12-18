@@ -1,4 +1,4 @@
-import base64,gzip,json, pathlib, re, zipfile, shutil, subprocess, concurrent.futures, xml.etree.ElementTree as E
+import base64,gzip,json, pathlib, re, zipfile, shutil, subprocess, tempfile, os, xml.etree.ElementTree as E
 from pathlib import Path
 root=Path(__file__).resolve().parent
 parts=json.loads((root/'parts.json').read_text())
@@ -30,9 +30,16 @@ def render(j):
  f,d,w=j;d.parent.mkdir(parents=True,exist_ok=True)
  args=['inkscape',str(f),'--export-filename='+str(d)]
  if w:args+=['--export-width='+str(w)]
- subprocess.run(args,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=120)
+ # Isolate the profile and renderer. Ubuntu hosted runners have aborted with concurrent Inkscape instances.
+ with tempfile.TemporaryDirectory(prefix='inkscape-profile-') as profile:
+  env=dict(os.environ,INKSCAPE_PROFILE_DIR=profile,GSETTINGS_BACKEND='memory')
+  subprocess.run(args,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=180,env=env)
  assert d.stat().st_size>0
-with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:list(ex.map(render,jobs))
+for i,j in enumerate(jobs,1):
+ try:render(j)
+ except subprocess.CalledProcessError as e:
+  print(e.stdout.decode(errors='replace'),flush=True);raise
+ if i%10==0:print('Rendered',i,'/',len(jobs),flush=True)
 assert len(list((out/'القوالب').rglob('*.svg')))==60
 assert len(list((out/'المعاينات').glob('*.png')))==60
 assert len(list((out/'الطباعة').glob('*.pdf')))==25
