@@ -1,0 +1,353 @@
+/* app.js — V4 shell: catalog, projects/storage, tabs, PWA boot.
+   Local-first: no application data is uploaded anywhere. */
+'use strict';
+
+const U = window.MediaPackUtil;
+const ST = window.MediaPackStorage;
+const MP = window.MediaPackMediapack;
+const CAT = window.MediaPackCatalog;
+
+const state = {
+  catalog: null,
+  editor: null,
+  thumbs: new Map()
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  if (name === "storage") {
+    refreshStorage();
+    window.setTimeout(() => $("projectList")?.scrollIntoView({ block: "nearest" }), 60);
+  }
+  window.scrollTo({ top: 0 });
+}
+
+function matches(x, q, cat) {
+  const m = CAT.info(x);
+  const hay = `${m.title} ${m.desc} ${m.size} ${cat.name} ${x.title || ""} ${x.id}`.toLowerCase();
+  return !q || hay.includes(q);
+}
+
+function thumbStyle(index) {
+  return `background-position: ${-100 * (index % 8)}px ${-136 * Math.floor(index / 8)}px`;
+}
+
+function renderCatalog() {
+  const filter = $("catalogFilter");
+  filter.replaceChildren();
+  const all = document.createElement("option");
+  all.value = "all";
+  all.textContent = "جميع الأقسام";
+  filter.append(all);
+  for (const c of state.catalog.categories) {
+    const op = document.createElement("option");
+    op.value = c.id;
+    op.textContent = c.name;
+    filter.append(op);
+  }
+
+  const nav = $("categoryNav");
+  nav.replaceChildren();
+  const allBtn = document.createElement("button");
+  allBtn.textContent = "الكل";
+  allBtn.className = "active";
+  allBtn.onclick = () => {
+    filter.value = "all";
+    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === allBtn));
+    applyCatalogFilter();
+  };
+  nav.append(allBtn);
+  for (const c of state.catalog.categories) {
+    const b = document.createElement("button");
+    b.textContent = c.name;
+    b.onclick = () => {
+      filter.value = c.id;
+      nav.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+      applyCatalogFilter();
+    };
+    nav.append(b);
+  }
+
+  $("catalogSearch").oninput = applyCatalogFilter;
+  filter.onchange = applyCatalogFilter;
+  applyCatalogFilter();
+}
+
+function applyCatalogFilter() {
+  const q = $("catalogSearch").value.trim().toLowerCase();
+  const f = $("catalogFilter").value;
+  const grid = $("catalogGrid");
+  grid.replaceChildren();
+  const cats = f === "all" ? state.catalog.categories : state.catalog.categories.filter((c) => c.id === f);
+  let total = 0;
+
+  for (const cat of cats) {
+    const items = state.catalog.records
+      .map((x, i) => ({ x, i }))
+      .filter(({ x }) => CAT.categoryOf(x) === cat.id && matches(x, q, cat));
+    if (!items.length) continue;
+    total += items.length;
+
+    const section = document.createElement("section");
+    section.className = "category-section";
+    const head = document.createElement("div");
+    head.className = "category-head";
+    const wrap = document.createElement("div");
+    const h2 = document.createElement("h2");
+    h2.textContent = cat.name;
+    const p = document.createElement("p");
+    p.textContent = cat.intro;
+    wrap.append(h2, p);
+    const count = document.createElement("span");
+    count.className = "category-count";
+    count.textContent = `${items.length}${cat.id === "frame" ? " إطار" : " قالب"}`;
+    head.append(wrap, count);
+
+    const gridCat = document.createElement("div");
+    gridCat.className = "grid";
+    for (const { x, i } of items) {
+      const info = CAT.info(x);
+      const card = document.createElement("article");
+      card.className = "card";
+      const tw = document.createElement("div");
+      tw.className = "thumb-wrap";
+      const thumb = document.createElement("div");
+      thumb.className = "thumb";
+      thumb.setAttribute("role", "img");
+      thumb.setAttribute("aria-label", info.title);
+      thumb.style.backgroundImage = "url('../preview.jpg')";
+      thumb.style.backgroundPosition = thumbStyle(i);
+      tw.append(thumb);
+      const body = document.createElement("div");
+      body.className = "card-body";
+      if (String(x.print).toLowerCase() === "true") {
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = "طباعة";
+        body.append(badge);
+      }
+      const h3 = document.createElement("h3");
+      h3.textContent = info.title;
+      const meta = document.createElement("p");
+      meta.className = "card-meta";
+      meta.textContent = info.size;
+      const desc = document.createElement("p");
+      desc.className = "use-desc";
+      desc.textContent = info.desc;
+      const btn = document.createElement("button");
+      btn.className = "primary";
+      btn.textContent = "فتح المحرر";
+      btn.onclick = () => {
+        state.editor.openTemplate(i);
+        showTab("editor");
+      };
+      body.append(h3, meta, desc, btn);
+      card.append(tw, body);
+      gridCat.append(card);
+    }
+    section.append(head, gridCat);
+    grid.append(section);
+  }
+
+  if (!total) grid.innerHTML = '<div class="empty">لا توجد نتائج مطابقة للبحث.</div>';
+  $("catalogStatus").textContent = `عرض ${total} من ${state.catalog.records.length} عنصراً (60 قالباً + 21 إطاراً).`;
+}
+
+async function svgThumb(svg) {
+  if (state.thumbs.has(svg)) return state.thumbs.get(svg);
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(360 / Math.max(1, img.width), 360 / Math.max(1, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.width * scale));
+    c.height = Math.max(1, Math.round(img.height * scale));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const out = c.toDataURL("image/png");
+    state.thumbs.set(svg, out);
+    return out;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function renderProjects() {
+  const list = $("projectList");
+  const empty = $("projectEmpty");
+  if (!list) return;
+  let projects = [];
+  try {
+    projects = await ST.listProjects();
+  } catch (e) {
+    list.innerHTML = `<div class="empty">تعذر قراءة المشاريع: ${esc(e.message)}</div>`;
+    return;
+  }
+  list.replaceChildren();
+  empty.classList.toggle("hide", projects.length > 0);
+
+  // Resume last project when available.
+  document.getElementById("resumeLast")?.remove();
+  try {
+    const last = await ST.loadMeta("lastProject");
+    if (last) {
+      const b = document.createElement("button");
+      b.id = "resumeLast";
+      b.className = "gold";
+      b.textContent = "استكمال آخر مشروع";
+      b.onclick = async () => {
+        await state.editor.openStoredProject(last);
+        showTab("editor");
+      };
+      list.append(b);
+    }
+  } catch (_) { /* ignore */ }
+
+  for (const p of projects) {
+    let thumb = "";
+    try {
+      thumb = await svgThumb(p.svg);
+    } catch (_) { /* placeholder */ }
+    const item = document.createElement("div");
+    item.className = "project-item";
+    const img = document.createElement("img");
+    img.src = thumb || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='72'%3E%3Crect width='96' height='72' fill='%23e7ebf1'/%3E%3C/svg%3E";
+    img.alt = "";
+    const info = document.createElement("div");
+    const name = document.createElement("div");
+    name.className = "pname";
+    name.textContent = p.name;
+    const meta = document.createElement("div");
+    meta.className = "pmeta";
+    meta.textContent = `${p.templateTitle || "قالب " + p.templateId} · ${U.fmtDate(p.updatedAt)} · ${p.width}×${p.height} · ${(p.media || []).length} وسط`;
+    info.append(name, meta);
+    const acts = document.createElement("div");
+    acts.className = "pacts";
+    const open = document.createElement("button");
+    open.textContent = "فتح";
+    open.onclick = async () => {
+      await state.editor.openStoredProject(p.id);
+      showTab("editor");
+    };
+    const full = document.createElement("button");
+    full.textContent = "تصدير كامل";
+    full.onclick = () => exportProject(p.id, true);
+    const light = document.createElement("button");
+    light.textContent = "خفيف";
+    light.onclick = () => exportProject(p.id, false);
+    const del = document.createElement("button");
+    del.className = "danger";
+    del.textContent = "حذف";
+    del.onclick = async () => {
+      if (!confirm(`حذف المشروع «${p.name}» نهائياً من هذا الجهاز؟`)) return;
+      await ST.deleteProject(p.id);
+      await refreshStorage();
+      U.toast("تم حذف المشروع.", "ok");
+    };
+    acts.append(open, full, light, del);
+    item.append(img, info, acts);
+    list.append(item);
+  }
+}
+
+async function exportProject(id, full) {
+  const project = await ST.loadProjectAssets(id);
+  if (!project) return U.toast("تعذر قراءة المشروع.", "danger");
+  try {
+    const { blob } = await MP.exportMediapack(project, { full });
+    U.download(blob, MP.exportFileName(project.name, full));
+    U.toast(full ? "تم تصدير المشروع الكامل." : "تم تصدير المشروع الخفيف.", "ok");
+  } catch (e) {
+    U.toast("تعذر التصدير: " + e.message, "danger");
+  }
+}
+
+async function refreshStorage() {
+  const info = await ST.storageInfo();
+  const banner = $("storageBanner");
+  $("storageMode").textContent = info.opfs ? "IndexedDB + OPFS" : info.mode === "memory" ? "ذاكرة فقط" : "IndexedDB";
+  $("storageUsed").textContent = U.fmtBytes(info.usage);
+  $("storageQuota").textContent = U.fmtBytes(info.quota);
+  $("storageUsedBar").style.width = info.quota ? `${Math.min(100, (info.usage / info.quota) * 100)}%` : "0%";
+  $("storageInfo").innerHTML = `
+    الوضع: <b>${info.mode === "memory" ? "ذاكرة (لا يوجد حفظ دائم)" : info.opfs ? "IndexedDB + OPFS" : "IndexedDB"}</b><br>
+    المشاريع: ${info.projects} · وسائط: ${info.media}<br>
+    تثبيت الحفظ: ${info.persisted ? "نعم" : "لا (يمكن طلبها)"}<br>
+    السعة: ${U.fmtBytes(info.usage)} من ${U.fmtBytes(info.quota)}
+  `;
+  if (banner) {
+    if (info.mode === "memory") {
+      banner.className = "banner danger";
+      banner.textContent = "التخزين الدائم غير متاح في هذا السياق (وضع خاص أو إعدادات متصفح). ستعمل البيانات في الذاكرة فقط وستُفقد عند الإغلاق. صدّر المشاريع .mediapack للاحتفاظ بها.";
+    } else {
+      banner.className = "banner";
+      banner.textContent = info.opfs
+        ? "التخزين محلي عبر IndexedDB وOPFS. لا تُرفع الملفات إلى أي خادم."
+        : "التخزين محلي عبر IndexedDB. OPFS غير متاح، والوسائط تُحفظ في IndexedDB.";
+    }
+  }
+  await renderProjects();
+}
+
+async function openProjectPicker() {
+  showTab("storage");
+  await refreshStorage();
+  U.toast("اختر مشروعاً ثم اضغط “فتح”.", "ok");
+}
+
+function bindChrome() {
+  document.querySelectorAll("#tabs button").forEach((b) => {
+    b.onclick = () => showTab(b.dataset.tab);
+  });
+  $("btnStorage").onclick = () => showTab("storage");
+  $("refreshStorage").onclick = () => refreshStorage();
+  $("requestPersistent").onclick = async () => {
+    const ok = await ST.requestPersistent();
+    U.toast(ok ? "تم تثبيت الحفظ." : "لم يوافق المتصفح على التثبيت.", ok ? "ok" : "warn");
+    refreshStorage();
+  };
+  $("clearAllProjects").onclick = async () => {
+    if (!confirm("حذف جميع المشاريع المحلية؟ لا يمكن التراجع.")) return;
+    const projects = await ST.listProjects();
+    for (const p of projects) await ST.deleteProject(p.id);
+    await refreshStorage();
+    U.toast("تم حذف جميع المشاريع.", "ok");
+  };
+  $("catalogSearch").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") $("catalogSearch").value = "";
+  });
+}
+
+window.MediaPackApp = { openProjectPicker };
+
+async function boot() {
+  try {
+    await ST.initStorage();
+    state.catalog = await CAT.loadCatalog("../");
+    state.editor = MediaPackEditor.init(state.catalog);
+    await Promise.all([
+      MediaPackImage.init(),
+      MediaPackPrint.init(),
+      MediaPackIdentity.init(state.catalog),
+      MediaPackVideo.init(state.catalog)
+    ]);
+    bindChrome();
+    renderCatalog();
+    refreshStorage();
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => { /* offline/PWA best-effort */ });
+    }
+    $("boot").classList.add("hide");
+    $("topStatus").textContent = "جاهز · Local-First";
+  } catch (e) {
+    console.error(e);
+    $("boot").textContent = "تعذر تشغيل الاستوديو: " + e.message;
+  }
+}
+
+boot();

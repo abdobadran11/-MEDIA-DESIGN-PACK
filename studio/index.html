@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061344">
+<meta name="description" content="استوديو MEDIAPACK V4: مكتبة 60 قالباً و21 إطاراً، محرر تصميم، استوديو صور، طباعة، فيديو، هوية، وتخزين محلي بالكامل.">
+<title>استوديو MEDIAPACK | V4</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/studio.css">
+</head>
+<body>
+<div id="boot" class="boot">جاري تشغيل الاستوديو وتحميل المكتبة…</div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">MP</div>
+      <div>
+        <h1>استوديو MEDIAPACK</h1>
+        <p>النسخة 4.0 · Local-First · بلا خادم مدفوع</p>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="أقسام الاستوديو">
+      <button data-tab="catalog" class="active">المكتبة</button>
+      <button data-tab="editor">المحرر</button>
+      <button data-tab="images">استوديو الصور</button>
+      <button data-tab="print">مركز الطباعة</button>
+      <button data-tab="video">استوديو الفيديو</button>
+      <button data-tab="identity">الهوية</button>
+      <button data-tab="storage">التخزين والمشاريع</button>
+    </nav>
+    <div class="top-status">
+      <span id="topStatus" class="pill">جاري التحميل…</span>
+      <button id="btnStorage" class="ghost">التخزين</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- CATALOG -->
+  <section id="tab-catalog" class="tab active">
+    <div class="toolbar">
+      <div>
+        <h2>مكتبة التصميمات</h2>
+        <p class="muted" style="margin:2px 0 0">60 قالباً إدارياً/خدمياً و21 إطاراً شفافاً · الأقسام والأوصاف محفوظة كما هي</p>
+      </div>
+      <div class="searchbar">
+        <input id="catalogSearch" type="search" placeholder="ابحث بالاسم أو الرقم أو الوصف…" aria-label="بحث في المكتبة">
+        <select id="catalogFilter" aria-label="تصفية حسب القسم"></select>
+      </div>
+    </div>
+    <nav id="categoryNav" class="category-nav" aria-label="الأقسام"></nav>
+    <div id="catalogGrid" class="catalog-sections"></div>
+    <p id="catalogStatus" class="muted" style="margin-top:16px"></p>
+    <div class="banner info" style="margin-top:14px">
+      التعديلات محلية على جهازك. الصور التي تضيفها لا تُرسل إلى أي خادم.
+    </div>
+  </section>
+
+  <!-- EDITOR -->
+  <section id="tab-editor" class="tab">
+    <div class="editor-head">
+      <button id="back" class="ghost">‹ المكتبة</button>
+      <input id="name" value="مشروع" aria-label="اسم المشروع">
+      <span id="dimensions" class="muted"></span>
+      <span id="saveStatus" class="pill small">جاهز</span>
+      <div class="editor-actions">
+        <button id="undo">↶ تراجع</button>
+        <button id="redo">↷ إعادة</button>
+        <button id="reset">استعادة الأصلي</button>
+        <button id="saveProject">حفظ المشروع</button>
+        <button id="openProject">فتح مشروع</button>
+        <button id="importProject">استيراد .mediapack</button>
+        <button id="exportFull">.mediapack كامل</button>
+        <button id="exportLight">خفيف</button>
+        <button id="pdf">PDF / طباعة</button>
+        <button id="save" class="primary">SVG</button>
+        <button id="png" class="primary">PNG</button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <aside class="side">
+        <h3 class="section-title">إضافة عنصر</h3>
+        <div class="tool-grid">
+          <button id="addText">＋ نص</button>
+          <button id="addImage">＋ صورة</button>
+          <button id="addRect">＋ مستطيل</button>
+          <button id="addCircle">＋ دائرة</button>
+          <button id="addBg">خلفية</button>
+          <button id="removeBg">شفافية</button>
+        </div>
+        <hr class="divider">
+        <h3 class="section-title">الطبقات</h3>
+        <div id="layers" class="layers"></div>
+        <p class="mini">اضغط على الطبقة أو العنصر في المعاينة لتحديده. يمكن إخفاء الطبقة أو حذفها.</p>
+      </aside>
+
+      <div class="stage-col">
+        <div class="stage-bar">
+          <span id="dimensionsTop"></span>
+          <span>اسحب العنصر بعد تحديده · دعم اللمس</span>
+        </div>
+        <div class="stage-shell">
+          <div class="stage" id="preview"></div>
+        </div>
+        <div class="stage-bar">
+          <button id="deselect" class="ghost">إلغاء التحديد</button>
+          <span id="saveStatus2" class="muted">التعديلات محلية ولا تغيّر الأصل</span>
+        </div>
+      </div>
+
+      <aside class="side inspector">
+        <h3 class="section-title">تعديل العنصر</h3>
+        <div class="quick">
+          <button id="selectParty">شعار الحزب</button>
+          <button id="selectParl">شعار المجلس</button>
+        </div>
+        <p id="selectedName">حدد عنصراً من المعاينة أو الطبقات</p>
+        <div id="props" class="hide">
+          <div id="textProps" class="hide">
+            <label for="textValue">النص</label>
+            <textarea id="textValue" rows="2"></textarea>
+            <div class="prop2">
+              <div><label for="fontSize">الحجم</label><input id="fontSize" type="number" min="5" max="1000"></div>
+              <div><label for="fontFamily">الخط</label>
+                <select id="fontFamily">
+                  <option value="Cairo">Cairo</option>
+                  <option value="PackArabic">العربي</option>
+                  <option value="Noto Sans Arabic">Noto Sans Arabic</option>
+                  <option value="Arial">Arial</option>
+                  <option value="sans-serif">Sans-serif</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <button id="bold">عريض</button>
+              <button id="alignRight">يمين</button>
+              <button id="alignCenter">وسط</button>
+              <button id="alignLeft">يسار</button>
+            </div>
+          </div>
+          <div id="imageProps" class="hide">
+            <button id="replaceImage" class="gold" style="width:100%;margin:5px 0">استبدال الصورة أو الشعار</button>
+            <label for="imageFit">احتواء الصورة</label>
+            <select id="imageFit">
+              <option value="xMidYMid meet">احتواء كامل</option>
+              <option value="xMidYMid slice">قص للملء</option>
+            </select>
+          </div>
+          <div id="fillProps" class="hide">
+            <div class="colorline">
+              <label for="fillColor">لون التعبئة / النص</label>
+              <input id="fillColor" type="color">
+            </div>
+            <button id="noFill">شفاف</button>
+          </div>
+          <div id="strokeProps" class="hide">
+            <div class="colorline">
+              <label for="strokeColor">لون الحد</label>
+              <input id="strokeColor" type="color">
+            </div>
+            <label for="strokeWidth">سمك الحد</label>
+            <input id="strokeWidth" type="number" min="0" max="100">
+          </div>
+          <label for="opacity">الشفافية</label>
+          <input id="opacity" type="range" min="0" max="100" value="100">
+          <div class="prop2">
+            <div><label for="posX">الموضع X</label><input id="posX" type="number"></div>
+            <div><label for="posY">الموضع Y</label><input id="posY" type="number"></div>
+          </div>
+          <div class="row">
+            <button id="scaleDown">− حجم</button>
+            <button id="scaleUp">＋ حجم</button>
+            <button id="rotate">↻ 15°</button>
+          </div>
+          <hr class="divider">
+          <div class="row">
+            <button id="raise">للأمام</button>
+            <button id="lower">للخلف</button>
+          </div>
+          <div class="row" style="margin-top:7px">
+            <button id="toggle">إخفاء</button>
+            <button id="duplicate">نسخ</button>
+            <button id="delete" class="danger">حذف</button>
+          </div>
+        </div>
+        <p class="mini">اضغط على شعار لاستبداله أو حذفه. اسحب المربع عند زاوية التحديد لتغيير الحجم.</p>
+        <div class="mini-box">
+          <b>مشروعك محلي</b>
+          <p class="mini" style="margin:6px 0 0">التوقيت التلقائي يُحفظ في IndexedDB/OPFS. استخدم .mediapack لنقل المشروع إلى جهاز آخر.</p>
+        </div>
+      </aside>
+    </div>
+
+    <div id="status" class="status" role="status">اختر عنصراً للبدء.</div>
+    <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/avif" class="file-control">
+<input id="importFile" type="file" accept=".mediapack,application/zip" class="file-control">
+    <button id="saveDraft" class="hide" type="button">حفظ مسودة</button>
+    <button id="loadDraft" class="hide" type="button">فتح المسودة</button>
+    <div class="editor-note">
+      استخدم صوراً ومعلومات حقيقية ومعتمدة. SVG/PNG يُتدان من المتصفح؛ PDF يُطبّع عبر نافذة الطباعة (Save as PDF).
+    </div>
+  </section>
+
+  <!-- IMAGE STUDIO -->
+  <section id="tab-images" class="tab">
+    <div class="studio-head">
+      <div>
+        <h2>استوديو الصور</h2>
+        <p class="muted" style="margin:2px 0 0">قص وتدوير وflip وإطارات وعلامة مائية ودمج ومعالجة جماعية وتصدير بجودة قابلة للتحكم.</p>
+      </div>
+      <span class="pill">كل المعالجة في المتصفح</span>
+    </div>
+    <div class="layout">
+      <aside class="panel">
+        <h3>المصدر</h3>
+        <input id="imgFiles" type="file" accept="image/*" multiple>
+        <div id="imgList" class="thumb-list"></div>
+        <p class="mini">يمكن تحميل أكثر من صورة. الصورة الحالية هي التي تُعدّل.</p>
+
+        <h3 style="margin-top:18px">الأدوات</h3>
+        <div class="tool-grid">
+          <button id="imgCrop">قص (سحب)</button>
+          <button id="imgRotate90">دوران 90°</button>
+          <button id="imgRotate180">180°</button>
+          <button id="imgFlipH">عكس أفقي</button>
+          <button id="imgFlipV">عكس عمودي</button>
+          <button id="imgResize">تحجيم</button>
+          <button id="imgFrame">إطار</button>
+          <button id="imgWatermark">علامة مائية</button>
+          <button id="imgCombine">دمج الصور</button>
+          <button id="imgReset">إعادة تعيين</button>
+          <button id="imgUndo">تراجع</button>
+        </div>
+
+        <div id="imgToolPanel" class="mini-box hide">
+          <h3 id="imgToolTitle">إعدادات</h3>
+          <div id="imgToolBody"></div>
+        </div>
+      </aside>
+
+      <div class="panel">
+        <h3>المعاينة</h3>
+        <div id="imgCanvasWrap" class="img-canvas-wrap">
+          <canvas id="imgCanvas" width="800" height="600"></canvas>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="imgApplyCurrent" class="primary">تطبيق الإعدادات الحالية</button>
+          <span id="imgInfo" class="mini"></span>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <h3>التصدير</h3>
+        <label for="imgFormat">الصيغة</label>
+        <select id="imgFormat">
+          <option value="image/png">PNG</option>
+          <option value="image/jpeg">JPEG</option>
+          <option value="image/webp">WebP</option>
+        </select>
+        <label for="imgQuality">الجودة <span id="imgQualityLabel">0.92</span></label>
+        <input id="imgQuality" type="range" min="0.1" max="1" step="0.01" value="0.92">
+        <label for="imgMaxDim">أقصى بُعد (px)</label>
+        <input id="imgMaxDim" type="number" min="16" max="8192" value="2400">
+        <div class="row">
+          <button id="imgExport" class="primary">تنزيل الصورة</button>
+        </div>
+        <div class="mini-box">
+          <b>المعالجة الجماعية</b>
+          <label class="check" style="margin-top:8px"><input type="checkbox" id="batchApply"> تطبيق الإعدادات الحالية على كل الصور</label>
+          <div class="row">
+            <button id="batchRun">معالجة المجموعة</button>
+            <button id="imgExportBatch">تنزيل المجموعة (ZIP)</button>
+          </div>
+          <p class="mini" style="margin:6px 0 0">تُطبّع الصور بمعايير الصورة الحالية (قص/تدوير/إطار/علامة مائية) وتُنزّل كمجلد ZIP.</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- PRINT -->
+  <section id="tab-print" class="tab">
+    <div class="studio-head">
+      <div>
+        <h2>مركز الطباعة</h2>
+        <p class="muted" style="margin:2px 0 0">مقاسات A4 أفقي/رأسي، خطة اقتصادية بخلفية بيضاء، مستندات إدارية قابلة للتعديل وتصدير PDF للطباعة.</p>
+      </div>
+      <span class="pill">A4 · اقتصادي · PDF</span>
+    </div>
+    <div class="layout two-col">
+      <aside class="panel">
+        <h3>مقاس الورق والهوامش</h3>
+        <label for="printSize">مقاس A4</label>
+        <select id="printSize">
+          <option value="landscape">أفقي (297 × 210 مم)</option>
+          <option value="portrait">رأسي (210 × 297 مم)</option>
+        </select>
+        <label for="printMargins">الهامش (مم)</label>
+        <input id="printMargins" type="number" min="5" max="40" value="15">
+        <label class="check" style="margin-top:10px">
+          <input type="checkbox" id="printEconomical" checked>
+          خطة اقتصادية (خلفية بيضاء، لا تظليل، خط أسود)
+        </label>
+
+        <h3>مستند إداري</h3>
+        <label for="docOrg">الجهة / المنظمة</label>
+        <input id="docOrg" value="الجهة المسؤولة">
+        <label for="docTitle">العنوان</label>
+        <input id="docTitle" value="مذكرة داخلية">
+        <div class="two">
+          <div><label for="docRef">المرجع</label><input id="docRef" value="2026/001"></div>
+          <div><label for="docDate">التاريخ</label><input id="docDate" type="date"></div>
+        </div>
+        <label for="docBody">النص</label>
+        <textarea id="docBody" rows="8">يُفتح هذا المستند للمراجعة والتعديل. يُحفظ محلياً ويمكن طباعته أو تصديره بصيغة PDF.</textarea>
+        <div class="two">
+          <div><label for="docSign">اسم الموقّع</label><input id="docSign" value=""></div>
+          <div><label for="docSign2">الصفة</label><input id="docSign2" value=""></div>
+        </div>
+        <h3>جدول اختياري</h3>
+        <div class="two">
+          <div><label for="docRows">صفوف</label><input id="docRows" type="number" min="0" max="40" value="0"></div>
+          <div><label for="docCols">أعمدة</label><input id="docCols" type="number" min="0" max="12" value="0"></div>
+        </div>
+        <div class="row">
+          <button id="printUpdate" class="primary">تحديث المعاينة</button>
+        </div>
+        <div class="mini-box">
+          <b>حفظ المحلي</b>
+          <p class="mini" style="margin:6px 0 0">يُحفظ المستند في المتصفح (IndexedDB) دون إرسال.</p>
+          <button id="printSave" style="margin-top:8px">حفظ المستند</button>
+        </div>
+      </aside>
+
+      <div class="panel">
+        <h3>معاينة A4</h3>
+        <div class="print-preview">
+          <iframe id="printDocFrame" title="معاينة الطباعة"></iframe>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button id="printPdf" class="primary">تصدير PDF / طباعة</button>
+          <button id="printReset">استعادة النموذج</button>
+        </div>
+        <p class="mini" style="margin-top:8px">سيُفتح مستند A4 جاهز للطباعة. اختر “Save as PDF” من نافذة الطباعة. الخطة الاقتصادية تحافظ على خلفية بيضاء وتقلل الحبر.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIDEO -->
+  <section id="tab-video" class="tab">
+    <div class="studio-head">
+      <div>
+        <h2>استوديو الفيديو</h2>
+        <p class="muted" style="margin:2px 0 0">استيراد فيديو من الجهاز، إضافة إطار شفاف ونصوص وشعارات، قص، مقدمة وخاتمة، وتصدير MP4 أو WebM حسب إمكانيات الجهاز.</p>
+      </div>
+      <span class="pill">Local-first · WebCodecs/MediaRecorder</span>
+    </div>
+    <div class="layout two-col">
+      <aside class="panel">
+        <h3>المصدر</h3>
+        <input id="vidFile" type="file" accept="video/*">
+        <div id="vidMeta" class="mini" style="margin-top:8px"></div>
+
+        <h3>إطار أو قالب شفاف</h3>
+        <label for="vidFrame">إطار من مكتبة MEDIAPACK</label>
+        <select id="vidFrame"><option value="">بدون إطار</option></select>
+        <label for="vidFrameFile" class="mini" style="margin-top:8px">أو إطار PNG شفاف ملفك</label>
+        <input id="vidFrameFile" type="file" accept="image/png,image/webp">
+
+        <h3>نص قابل للتعديل</h3>
+        <label for="vidText">النص</label>
+        <textarea id="vidText" rows="2">النص المباشر</textarea>
+        <div class="two">
+          <div><label for="vidTextSize">الحجم</label><input id="vidTextSize" type="number" min="8" max="300" value="64"></div>
+          <div><label for="vidTextColor">اللون</label><input id="vidTextColor" type="color" value="#ffffff"></div>
+        </div>
+        <label for="vidTextPos">الموضع</label>
+        <select id="vidTextPos">
+          <option value="bottom">من الأسفل (شريط سفلي)</option>
+          <option value="center">الوسط</option>
+          <option value="top">من الأعلى</option>
+        </select>
+        <label class="check"><input type="checkbox" id="vidTextBg" checked> شريط خلفية للنص</label>
+
+        <h3>شعار</h3>
+        <input id="vidLogo" type="file" accept="image/*">
+        <div class="two">
+          <div><label for="vidLogoScale">حجم الشعار</label><input id="vidLogoScale" type="number" min="5" max="80" value="22"></div>
+          <div><label for="vidLogoPos">موضع الشعار</label>
+            <select id="vidLogoPos"><option value="tl">أعلى يسار</option><option value="tr">أعلى يمين</option><option value="bl">أسفل يسار</option><option value="br">أسفل يمين</option></select>
+          </div>
+        </div>
+
+        <h3>القص والمقدمة/الخاتمة</h3>
+        <div class="two">
+          <div><label for="vidStart">بداية القص (ث)</label><input id="vidStart" type="number" min="0" step="0.1" value="0"></div>
+          <div><label for="vidEnd">نهاية القص (ث)</label><input id="vidEnd" type="number" min="0" step="0.1" value="0"></div>
+        </div>
+        <div class="two">
+          <div><label for="vidIntro">مقدمة (ث)</label><input id="vidIntro" type="number" min="0" max="60" value="2"></div>
+          <div><label for="vidOutro">خاتمة (ث)</label><input id="vidOutro" type="number" min="0" max="60" value="2"></div>
+        </div>
+        <label for="vidQuality">جودة التصدير</label>
+        <select id="vidQuality">
+          <option value="high">عالية (1080p قدر الإمكان)</option>
+          <option value="medium" selected>متوسطة (720p)</option>
+          <option value="low">منخفضة (480p)</option>
+        </select>
+        <div class="row">
+          <button id="vidPreview">معاينة</button>
+          <button id="vidExport" class="primary">تصدير MP4/WebM</button>
+          <button id="vidCancel" class="hide danger">إلغاء</button>
+        </div>
+        <div id="vidStatus" class="mini" style="margin-top:10px"></div>
+        <div class="progress hide" id="vidProgressWrap"><span id="vidProgress"></span></div>
+      </aside>
+
+      <div class="panel">
+        <h3>المعاينة والمعالجة</h3>
+        <div class="video-stage">
+          <video id="vidVideo" playsinline></video>
+          <canvas id="vidCanvas" width="1280" height="720"></canvas>
+          <span class="video-hint" id="vidHint">استخدم معاينة أو تصدير</span>
+        </div>
+        <p class="mini" style="margin-top:10px">
+          التقنية: MediaRecorder مع WebCodecs/حماية الجهاز؛ يُختار MP4 إذا دعمه المتصفح وإلا WebM. الصوت يُمرّر عبر WebAudio عند توفره.
+          FFmpeg.wasm درس وموثّق في docs/VIDEO-TECH.md، ولم يُستخدم لتقليل الحجم واستهلاك الرام.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- IDENTITY -->
+  <section id="tab-identity" class="tab">
+    <div class="studio-head">
+      <div>
+        <h2>مكتبة الهوية البصرية</h2>
+        <p class="muted" style="margin:2px 0 0">الشعارات والألوان والخطوط والإطارات. استبدل العناصر من الواجهة دون تعديل الكود، وحفظها محلياً.</p>
+      </div>
+      <span class="pill">Cairo font · محلي</span>
+    </div>
+    <div class="identity-grid">
+      <section class="panel">
+        <h3>الشعار</h3>
+        <div id="identityLogoPreview" class="identity-logo"><span class="muted">لا يوجد شعار</span></div>
+        <label for="identityLogoFile" class="mini" style="margin-top:10px">أضف شعاراً (PNG/JPG/WebP)</label>
+        <input id="identityLogoFile" type="file" accept="image/png,image/jpeg,image/webp">
+        <div class="row">
+          <button id="identityLogoClear">حذف الشعار</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h3>الألوان والخط</h3>
+        <label for="identityPrimary">اللون الأساسي</label>
+        <input id="identityPrimary" type="color" value="#061344">
+        <label for="identityAccent">اللون الثانوي</label>
+        <input id="identityAccent" type="color" value="#c9a54a">
+        <label for="identityFont">الخط</label>
+        <select id="identityFont">
+          <option value="Cairo">Cairo</option>
+          <option value="Noto Sans Arabic">Noto Sans Arabic</option>
+          <option value="Arial">Arial</option>
+          <option value="sans-serif">Sans-serif</option>
+        </select>
+        <div class="row">
+          <button id="identityApply" class="primary">تطبيق الهوية</button>
+        </div>
+        <p class="mini" style="margin:8px 0 0">تُستخدم في إضافة النصوص والشعارات والاستوديوهات عند الحاجة.</p>
+      </section>
+      <section class="panel">
+        <h3>الإطارات</h3>
+        <label for="identityFrame">إطار افتراضي</label>
+        <select id="identityFrame"><option value="">بدون إطار</option></select>
+        <div class="row">
+          <button id="identityFrameApply">تطبيق الإطار</button>
+        </div>
+        <p class="mini" style="margin:8px 0 0">الإطارات 21 من المكتبة، شفافة، جاهزة للصور والفيديو.</p>
+      </section>
+      <section class="panel">
+        <h3>نقل الهوية</h3>
+        <div class="row">
+          <button id="identityExport">تصدير identity.json</button>
+          <button id="identityImport">استيراد identity.json</button>
+        </div>
+        <input id="identityImportFile" type="file" accept="application/json,.json" class="file-control">
+        <p class="mini" style="margin:10px 0 0">
+          الهوية تتضمن الشعار (data URI) والألوان والخط والإطار، وتُحفظ محلياً في IndexedDB.
+          الشعار الخارجي يُوثّق حقوقه عند إضافته.
+        </p>
+      </section>
+    </div>
+  </section>
+
+  <!-- STORAGE -->
+  <section id="tab-storage" class="tab">
+    <div class="studio-head">
+      <div>
+        <h2>التخزين والمشاريع</h2>
+        <p class="muted" style="margin:2px 0 0">مشاريعك ووسائطها على الجهاز (IndexedDB/OPFS) مع عرض المساحة وإدارتها واستكمال العمل تلقائياً.</p>
+      </div>
+      <span class="pill" id="storageMode">Local</span>
+    </div>
+    <div class="banner" id="storageBanner">
+      جاري تجهيز التخزين المحلي…
+    </div>
+    <div class="layout two-col">
+      <aside class="panel">
+        <h3>مساحة التخزين</h3>
+        <div class="storage-bar"><span id="storageUsedBar"></span></div>
+        <div class="storage-meta">
+          <span id="storageUsed">—</span>
+          <span id="storageQuota">—</span>
+        </div>
+        <div id="storageInfo" class="mini" style="margin-top:10px"></div>
+        <div class="row" style="margin-top:12px">
+          <button id="requestPersistent">تثبيت الحفظ</button>
+          <button id="refreshStorage">تحديث</button>
+        </div>
+        <h3 style="margin-top:20px">إدارة</h3>
+        <div class="row">
+          <button id="clearAllProjects" class="danger">حذف جميع المشاريع</button>
+        </div>
+        <p class="mini" style="margin-top:8px">
+          لا تُرفع الملفات إلى أي خادم. عند فقدان التخزين (وضع خاص/إعدادات متصفح) يُستخدم الذاكرة مع إشعار واضح.
+        </p>
+      </aside>
+
+      <div class="panel">
+        <h3>مشاريعي</h3>
+        <div id="projectList" class="project-list"></div>
+        <div id="projectEmpty" class="empty">لا توجد مشاريع محلية بعد. افتح قالباً واضبط التعديلات، ثم احفظ.</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- EDITOR PRINT MODAL -->
+<div id="printModal" class="modal hide" role="dialog" aria-modal="true" aria-label="طباعة التصميم">
+  <div class="modal-box">
+    <div class="modal-head">
+      <strong>طباعة / تصدير PDF</strong>
+      <button id="printClose" class="ghost">إغلاق</button>
+    </div>
+    <div class="modal-body">
+      <iframe id="printFrame" title="معاينة الطباعة"></iframe>
+    </div>
+    <div class="modal-foot">
+      <span class="muted mini" style="flex:1">اختر “Print” ثم “Save as PDF” من نافذة المتصفح.</span>
+      <button id="printDo">طباعة / حفظ PDF</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script src="js/util.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/mediapack.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/catalog.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/identity.js"></script>
+<script src="js/image-studio.js"></script>
+<script src="js/print-studio.js"></script>
+<script src="js/video-studio.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

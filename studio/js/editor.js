@@ -1,0 +1,1291 @@
+/* editor.js — V3 editor logic plus project, media and mediapack support. */
+/* editor.js — V3 editor logic plus project, media and mediapack support. */
+'use strict';
+
+const U = window.MediaPackUtil;
+const MP = window.MediaPackMediapack;
+const ST = window.MediaPackStorage;
+
+let data = [];
+let assets = {};
+let fontCSS = "";
+let project = null;
+let mediaMap = new Map();
+let saveTimer = null;
+let currentBaseSvg = "";
+
+function isPrint(x) {
+  return String(x?.print).toLowerCase() === "true";
+}
+
+function sizeOf(x) {
+  const w = Number(x?.width) || 0;
+  const h = Number(x?.height) || 0;
+  if (w > 0 && h > 0) return { width: w, height: h };
+  const m = String(x?.size || "").match(/(\d+)\s*x\s*(\d+)/);
+  return m ? { width: Number(m[1]), height: Number(m[2]) } : { width: 0, height: 0 };
+}
+
+function templateTitle(x) {
+  return x ? x.id + " — " + x.title : "";
+}
+
+const $ = (id) => document.getElementById(id),
+  NS = "http://www.w3.org/2000/svg";
+let current = null,
+  svg = null,
+  selected = null,
+  history = [],
+  future = [],
+  uid = 0,
+  drag = null,
+  fileMode = "add",
+  rangeStart = null,
+  textStart = null;
+const labelNames = {
+  "layer-background": "الخلفية",
+  "layer-frame": "الإطار",
+  "layer-ornaments": "زخارف الزوايا",
+  "layer-logos": "الشعاران",
+  "layer-header-badge": "لوحة العنوان",
+  "layer-lower-third-bar": "الشريط السفلي",
+  "layer-content": "محتوى القالب",
+  "layer-photo-placeholder": "مكان الصورة",
+  "layer-editable-texts": "النصوص",
+  "logo-humat-alwatan": "شعار الحزب",
+  "logo-parliament": "شعار مجلس النواب",
+  "user-photo": "الصورة المضافة",
+};
+const icons = {
+  eye: '<svg class="icon" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  off: '<svg class="icon" viewBox="0 0 24 24"><path d="m3 3 18 18M10 5a13 13 0 0 1 2 0c6 0 10 7 10 7a19 19 0 0 1-4 4M6 6a18 18 0 0 0-4 6s4 7 10 7a10 10 0 0 0 4-1"/></svg>',
+};
+function status(t) {
+  $("status").textContent = t;
+}
+function source(x) {
+  let s = x.svg;
+  for (const [k, v] of Object.entries(assets)) s = s.split(k).join(v);
+  return s;
+}
+function make(tag, attrs = {}) {
+  let el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+function vb() {
+  return svg.viewBox.baseVal;
+}
+function clearOverlay() {
+  svg?.querySelector("[data-editor-overlay]")?.remove();
+}
+function serialize() {
+  clearOverlay();
+  return new XMLSerializer().serializeToString(svg);
+}
+function snap() {
+  return {
+    xml: serialize(),
+    id: selected?.getAttribute("data-edit-id") || null,
+  };
+}
+function restore(s) {
+  $("preview").innerHTML = s.xml;
+  svg = $("preview").querySelector("svg");
+  uid = 0;
+  selected = null;
+  initSvg();
+  if (s.id) select(svg.querySelector('[data-edit-id="' + s.id + '"]'));
+  else select(null);
+}
+function before() {
+  history.push(snap());
+  if (history.length > 30) history.shift();
+  future = [];
+  buttons();
+}
+function changed(msg = "تم التعديل") {
+  refresh();
+  status(msg);
+}
+function undo() {
+  if (!history.length) return;
+  future.push(snap());
+  restore(history.pop());
+  changed("تم التراجع");
+}
+function redo() {
+  if (!future.length) return;
+  history.push(snap());
+  restore(future.pop());
+  changed("تمت الإعادة");
+}
+function buttons() {
+  $("undo").disabled = !history.length;
+  $("redo").disabled = !future.length;
+}
+function elemName(el) {
+  let t = el.tagName.toLowerCase();
+  return (
+    labelNames[el.id] ||
+    el.getAttribute("data-name") ||
+    (t === "text"
+      ? el.textContent.trim().slice(0, 45) || "نص فارغ"
+      : t === "image"
+        ? "صورة"
+        : t === "rect"
+          ? "مستطيل"
+          : t === "circle"
+            ? "دائرة"
+            : t === "line"
+              ? "خط"
+              : t === "g"
+                ? "مجموعة"
+                : "عنصر")
+  );
+}
+function editable() {
+  return [...svg.querySelectorAll("[data-edit-id]")];
+}
+function tagEditable(el) {
+  if (!el.hasAttribute("data-edit-id")) {
+    let id;
+    do {
+      id = "e" + ++uid;
+    } while (svg.querySelector('[data-edit-id="' + id + '"]'));
+    el.setAttribute("data-edit-id", id);
+  }
+}
+function initSvg() {
+  svg.setAttribute(
+    "font-family",
+    "Cairo, PackArabic, Noto Sans Arabic, sans-serif",
+  );
+  svg.querySelectorAll("[font-family]").forEach((e) => {
+    if (e.getAttribute("font-family").includes("Noto Sans Arabic"))
+      e.setAttribute(
+        "font-family",
+        "Cairo, PackArabic, Noto Sans Arabic, sans-serif",
+      );
+  });
+  for (const el of svg.children) {
+    if (
+      ["defs", "style", "title", "desc", "metadata"].includes(
+        el.tagName.toLowerCase(),
+      ) ||
+      el.hasAttribute("data-editor-overlay")
+    )
+      continue;
+    tagEditable(el);
+    if (
+      el.tagName.toLowerCase() === "g" &&
+      !["layer-frame", "layer-ornaments"].includes(el.id)
+    ) {
+      for (const c of el.children) {
+        if (
+          ["text", "image", "rect", "circle", "line", "g"].includes(
+            c.tagName.toLowerCase(),
+          )
+        )
+          tagEditable(c);
+      }
+    }
+  }
+  svg.addEventListener("pointerdown", pointerDown);
+  svg.addEventListener("pointermove", pointerMove);
+  svg.addEventListener("pointerup", pointerEnd);
+  svg.addEventListener("pointercancel", pointerEnd);
+  svg.addEventListener("lostpointercapture", pointerEnd);
+}
+function openTemplate(i, keepDraft = false) {
+  current = i;
+  const x = data[i];
+  $("tab-catalog").classList.add("hide");
+  $("tab-editor").classList.add("open");
+  $("name").textContent = info(x).title;
+  $("dimensions").textContent = x.size;
+  $("preview").innerHTML = source(x);
+  svg = $("preview").querySelector("svg");
+  uid = 0;
+  history = [];
+  future = [];
+  selected = null;
+  initSvg();
+  $("pdf").classList.toggle("hide", !x.pdf);
+  if (x.pdf) $("pdf").href = x.pdf;
+  $("pdf").setAttribute("download", "");
+  try {
+    $("loadDraft").classList.toggle("hide", !localStorage.getItem(draftKey()));
+  } catch (e) {
+    $("loadDraft").classList.add("hide");
+  }
+  refresh();
+  status("حدد أي عنصر من المعاينة أو قائمة الطبقات.");
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+function select(el) {
+  textStart = null;
+  selected = el && svg.contains(el) ? el : null;
+  refresh();
+}
+function refresh() {
+  renderLayers();
+  renderProps();
+  outline();
+  buttons();
+}
+function isHidden(el) {
+  return el.getAttribute("display") === "none";
+}
+function renderLayers() {
+  const list = $("layers");
+  list.replaceChildren();
+  for (const el of editable().reverse()) {
+    const row = document.createElement("div");
+    row.className =
+      "layer" +
+      (el === selected ? " active" : "") +
+      (isHidden(el) ? " hidden-layer" : "");
+    const b = document.createElement("button");
+    b.className = "layer-name";
+    b.textContent = elemName(el);
+    b.title = elemName(el);
+    b.onclick = () => select(el);
+    const eye = document.createElement("button");
+    eye.className = "eye";
+    eye.innerHTML = isHidden(el) ? icons.off : icons.eye;
+    eye.setAttribute(
+      "aria-label",
+      isHidden(el) ? "إظهار العنصر" : "إخفاء العنصر",
+    );
+    eye.onclick = () => {
+      selected = el;
+      toggle();
+    };
+    row.append(b, eye);
+    if (el.parentNode !== svg) row.style.marginRight = "12px";
+    list.append(row);
+  }
+}
+function hex(v, f = "#061344") {
+  if (/^#[0-9a-f]{6}$/i.test(v || "")) return v;
+  if (/^#[0-9a-f]{3}$/i.test(v || ""))
+    return (
+      "#" +
+      v
+        .slice(1)
+        .split("")
+        .map((x) => x + x)
+        .join("")
+    );
+  let m = (v || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  return m
+    ? "#" +
+        m
+          .slice(1, 4)
+          .map((x) => Number(x).toString(16).padStart(2, "0"))
+          .join("")
+    : f;
+}
+function boxRoot(el) {
+  try {
+    const b = el.getBBox(),
+      m = svg.getScreenCTM().inverse().multiply(el.getScreenCTM());
+    let pts = [
+      [b.x, b.y],
+      [b.x + b.width, b.y],
+      [b.x, b.y + b.height],
+      [b.x + b.width, b.y + b.height],
+    ].map(([x, y]) => new DOMPoint(x, y).matrixTransform(m));
+    let xx = pts.map((p) => p.x),
+      yy = pts.map((p) => p.y);
+    return {
+      x: Math.min(...xx),
+      y: Math.min(...yy),
+      w: Math.max(...xx) - Math.min(...xx),
+      h: Math.max(...yy) - Math.min(...yy),
+    };
+  } catch (e) {
+    return null;
+  }
+}
+function renderProps() {
+  const p = $("props");
+  p.classList.toggle("hide", !selected);
+  $("selectedName").textContent = selected
+    ? elemName(selected)
+    : "حدد عنصرًا من المعاينة أو الطبقات";
+  if (!selected) return;
+  const t = selected.tagName.toLowerCase(),
+    isText = t === "text",
+    isImage = t === "image",
+    isShape = ["rect", "circle", "line", "path", "ellipse", "polygon"].includes(
+      t,
+    );
+  $("textProps").classList.toggle("hide", !isText);
+  $("imageProps").classList.toggle("hide", !isImage);
+  $("fillProps").classList.toggle("hide", !isText && !isShape);
+  $("strokeProps").classList.toggle("hide", !isShape);
+  if (isText) {
+    $("textValue").value = selected.textContent;
+    $("fontSize").value =
+      parseFloat(
+        selected.getAttribute("font-size") ||
+          getComputedStyle(selected).fontSize,
+      ) || 32;
+    const fam = selected.getAttribute("font-family") || "PackArabic";
+    $("fontFamily").value =
+      fam === "Cairo"
+        ? "Cairo"
+        : fam === "Arial"
+          ? "Arial"
+          : fam === "sans-serif"
+            ? "sans-serif"
+            : "PackArabic";
+  }
+  if (isImage)
+    $("imageFit").value =
+      selected.getAttribute("preserveAspectRatio") || "xMidYMid meet";
+  $("fillColor").value = hex(
+    selected.getAttribute("fill") || getComputedStyle(selected).fill,
+  );
+  $("strokeColor").value = hex(
+    selected.getAttribute("stroke") || getComputedStyle(selected).stroke,
+    "#c9a54a",
+  );
+  $("strokeWidth").value =
+    parseFloat(
+      selected.getAttribute("stroke-width") ||
+        getComputedStyle(selected).strokeWidth,
+    ) || 0;
+  $("opacity").value = Math.round(
+    Number(selected.getAttribute("opacity") || 1) * 100,
+  );
+  $("toggle").textContent = isHidden(selected) ? "إظهار" : "إخفاء";
+  const b = boxRoot(selected);
+  $("posX").value = b ? Math.round(b.x) : 0;
+  $("posY").value = b ? Math.round(b.y) : 0;
+}
+function outline() {
+  clearOverlay();
+  if (!selected || isHidden(selected)) return;
+  const b = boxRoot(selected);
+  if (!b || !Number.isFinite(b.x) || (b.w === 0 && b.h === 0)) return;
+  const s = Math.max(vb().width / 135, 8);
+  const g = make("g", { "data-editor-overlay": "1", "pointer-events": "none" });
+  g.append(
+    make("rect", {
+      x: b.x,
+      y: b.y,
+      width: Math.max(b.w, 2),
+      height: Math.max(b.h, 2),
+      fill: "none",
+      stroke: "#2d75e6",
+      "stroke-width": Math.max(vb().width / 550, 2),
+      "stroke-dasharray": s / 2 + " " + s / 3,
+    }),
+  );
+  g.append(
+    make("rect", {
+      x: b.x + b.w - s / 2,
+      y: b.y + b.h - s / 2,
+      width: s,
+      height: s,
+      fill: "#fff",
+      stroke: "#2d75e6",
+      "stroke-width": s / 5,
+      "data-editor-handle": "1",
+      "pointer-events": "all",
+    }),
+  );
+  svg.append(g);
+}
+function parentPoint(el, x, y) {
+  return new DOMPoint(x, y).matrixTransform(
+    el.parentNode.getScreenCTM().inverse(),
+  );
+}
+function rootPoint(x, y) {
+  return new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
+}
+function transform(el, part, base = el.getAttribute("transform") || "") {
+  el.setAttribute("transform", part + " " + base);
+}
+function pointerDown(e) {
+  if (e.button !== undefined && e.button !== 0) return;
+  let handle = e.target.hasAttribute("data-editor-handle");
+  let el = handle ? selected : e.target.closest("[data-edit-id]");
+  if (!el) {
+    select(null);
+    return;
+  }
+  if (el === svg || isHidden(el)) return;
+  e.preventDefault();
+  select(el);
+  const old = snap(),
+    pt = parentPoint(el, e.clientX, e.clientY);
+  let b = el.getBBox(),
+    matrix = el.transform.baseVal.consolidate()?.matrix || new DOMMatrix();
+  let origin = new DOMPoint(b.x, b.y).matrixTransform(matrix),
+    end = new DOMPoint(b.x + b.width, b.y + b.height).matrixTransform(matrix);
+  drag = {
+    id: e.pointerId,
+    el,
+    old,
+    pt,
+    base: el.getAttribute("transform") || "",
+    handle,
+    origin,
+    end,
+    moved: false,
+  };
+  svg.setPointerCapture(e.pointerId);
+  outline();
+}
+function pointerMove(e) {
+  if (!drag || drag.id !== e.pointerId) return;
+  e.preventDefault();
+  const d = drag,
+    pt = parentPoint(d.el, e.clientX, e.clientY),
+    dx = pt.x - d.pt.x,
+    dy = pt.y - d.pt.y;
+  if (Math.hypot(dx, dy) < 1 && !d.moved) return;
+  d.moved = true;
+  if (d.handle) {
+    let bw = d.end.x - d.origin.x,
+      bh = d.end.y - d.origin.y;
+    let denom = Math.max(bw * bw + bh * bh, 1),
+      scale = Math.max(0.08, Math.min(12, 1 + (dx * bw + dy * bh) / denom));
+    transform(
+      d.el,
+      "translate(" +
+        d.origin.x +
+        " " +
+        d.origin.y +
+        ") scale(" +
+        scale +
+        ") translate(" +
+        -d.origin.x +
+        " " +
+        -d.origin.y +
+        ")",
+      d.base,
+    );
+  } else transform(d.el, "translate(" + dx + " " + dy + ")", d.base);
+  outline();
+}
+function pointerEnd(e) {
+  if (!drag || drag.id !== e.pointerId) return;
+  const d = drag;
+  drag = null;
+  if (d.moved) {
+    history.push(d.old);
+    if (history.length > 30) history.shift();
+    future = [];
+    changed(d.handle ? "تم تغيير الحجم" : "تم تحريك العنصر");
+  } else outline();
+}
+function mutate(fn, msg) {
+  if (!selected) return;
+  before();
+  fn(selected);
+  changed(msg);
+}
+function attr(k, v, msg) {
+  mutate((el) => el.setAttribute(k, v), msg);
+}
+function moveTo(k, n) {
+  if (!selected || !Number.isFinite(n)) return;
+  const b = boxRoot(selected);
+  if (!b) return;
+  const p0 = new DOMPoint(b.x, b.y).matrixTransform(
+      selected.parentNode.getScreenCTM().inverse().multiply(svg.getScreenCTM()),
+    ),
+    p1 = new DOMPoint(k === "x" ? n : b.x, k === "y" ? n : b.y).matrixTransform(
+      selected.parentNode.getScreenCTM().inverse().multiply(svg.getScreenCTM()),
+    );
+  mutate(
+    (el) =>
+      transform(el, "translate(" + (p1.x - p0.x) + " " + (p1.y - p0.y) + ")"),
+    "تم ضبط الموضع",
+  );
+}
+function scale(f) {
+  mutate((el) => {
+    let b = el.getBBox(),
+      m = el.transform.baseVal.consolidate()?.matrix || new DOMMatrix();
+    let c = new DOMPoint(b.x + b.width / 2, b.y + b.height / 2).matrixTransform(
+      m,
+    );
+    transform(
+      el,
+      "translate(" +
+        c.x +
+        " " +
+        c.y +
+        ") scale(" +
+        f +
+        ") translate(" +
+        -c.x +
+        " " +
+        -c.y +
+        ")",
+    );
+  }, "تم تغيير الحجم");
+}
+function toggle() {
+  mutate(
+    (el) =>
+      isHidden(el)
+        ? el.removeAttribute("display")
+        : el.setAttribute("display", "none"),
+    "تم تغيير الظهور",
+  );
+}
+function add(el, behind = false) {
+  before();
+  tagEditable(el);
+  if (behind) svg.prepend(el);
+  else svg.append(el);
+  select(el);
+  changed("تمت إضافة العنصر");
+}
+function addShape(kind) {
+  const v = vb();
+  let w = v.width * 0.25,
+    h = v.height * 0.12,
+    x = v.width * 0.37,
+    y = v.height * 0.44;
+  if (kind === "rect")
+    add(
+      make("rect", {
+        x,
+        y,
+        width: w,
+        height: h,
+        rx: 6,
+        fill: "#ffffff",
+        stroke: "#c9a54a",
+        "stroke-width": Math.max(v.width / 450, 2),
+        "data-name": "مستطيل جديد",
+      }),
+    );
+  else
+    add(
+      make("circle", {
+        cx: v.width / 2,
+        cy: v.height / 2,
+        r: Math.min(v.width, v.height) * 0.1,
+        fill: "#c9a54a",
+        "data-name": "دائرة جديدة",
+      }),
+    );
+}
+function selectLogo(id) {
+  let e = svg?.querySelector("#" + id);
+  if (e) {
+    select(e);
+    status("يمكنك الآن استبدال الشعار أو تحريكه أو حذفه.");
+  } else status("لا يوجد هذا الشعار في القالب. يمكنك إضافة صورة جديدة.");
+}
+function draftKey() {
+  return "media-studio-v3:" + data[current].path;
+}
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+function exportSVG() {
+  clearOverlay();
+  const copy = svg.cloneNode(true),
+    v = vb(),
+    w = v.width,
+    h = v.height;
+  copy
+    .querySelectorAll("[data-edit-id]")
+    .forEach((e) => e.removeAttribute("data-edit-id"));
+  copy.setAttribute(
+    "width",
+    data[current].print ? (w < h ? "210mm" : "297mm") : w,
+  );
+  copy.setAttribute(
+    "height",
+    data[current].print ? (w < h ? "297mm" : "210mm") : h,
+  );
+  const st = make("style");
+  st.textContent = fontCSS;
+  copy.prepend(st);
+  outline();
+  return { xml: new XMLSerializer().serializeToString(copy), w, h };
+}
+$("save").onclick = () => {
+  const x = exportSVG();
+  download(
+    new Blob([x.xml], { type: "image/svg+xml;charset=utf-8" }),
+    "تصميم_" + data[current].id + ".svg",
+  );
+  status("تم طلب تنزيل SVG.");
+};
+$("png").onclick = async () => {
+  try {
+    status("جاري تجهيز PNG…");
+    await document.fonts.ready;
+    const x = exportSVG(),
+      url = URL.createObjectURL(
+        new Blob([x.xml], { type: "image/svg+xml;charset=utf-8" }),
+      ),
+      im = new Image();
+    im.src = url;
+    await im.decode();
+    const c = document.createElement("canvas");
+    c.width = x.w;
+    c.height = x.h;
+    c.getContext("2d").drawImage(im, 0, 0, x.w, x.h);
+    c.toBlob((b) => {
+      if (b) {
+        download(b, "تصميم_" + data[current].id + ".png");
+        status("تم طلب تنزيل PNG.");
+      } else status("تعذر التصدير.");
+    }, "image/png");
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    status("تعذر تصدير PNG. استخدم SVG أو أعد المحاولة.");
+    console.error(e);
+  }
+};
+$("back").onclick = () => {
+  $("tab-editor").classList.remove("open");
+  $("tab-catalog").classList.remove("hide");
+  window.scrollTo(0, 0);
+};
+$("deselect").onclick = () => select(null);
+$("undo").onclick = undo;
+$("redo").onclick = redo;
+$("reset").onclick = () => {
+  before();
+  const h = history;
+  const f = future;
+  openTemplate(current);
+  history = h;
+  future = f;
+  buttons();
+  status("تمت استعادة القالب الأصلي. يمكنك التراجع عن الاستعادة.");
+};
+$("selectParty").onclick = () => selectLogo("logo-humat-alwatan");
+$("selectParl").onclick = () => selectLogo("logo-parliament");
+$("textValue").oninput = () => {
+  if (!selected || selected.tagName.toLowerCase() !== "text") return;
+  if (!textStart) {
+    textStart = snap();
+    history.push(textStart);
+    if (history.length > 30) history.shift();
+    future = [];
+  }
+  selected.textContent = $("textValue").value;
+  outline();
+  renderLayers();
+  buttons();
+  status("تم تعديل النص");
+};
+$("textValue").onblur = () => {
+  textStart = null;
+  refresh();
+};
+$("fontSize").onchange = () =>
+  attr(
+    "font-size",
+    Math.max(5, Math.min(1000, Number($("fontSize").value) || 32)),
+  );
+$("fontFamily").onchange = () =>
+  attr("font-family", $("fontFamily").value + ", Noto Sans Arabic, sans-serif");
+$("bold").onclick = () =>
+  attr(
+    "font-weight",
+    Number(selected?.getAttribute("font-weight") || 400) >= 600 ? 400 : 700,
+  );
+$("alignRight").onclick = () => attr("text-anchor", "start");
+$("alignCenter").onclick = () => attr("text-anchor", "middle");
+$("alignLeft").onclick = () => attr("text-anchor", "end");
+$("fillColor").onchange = () => attr("fill", $("fillColor").value);
+$("noFill").onclick = () => attr("fill", "none");
+$("strokeColor").onchange = () => attr("stroke", $("strokeColor").value);
+$("strokeWidth").onchange = () =>
+  attr("stroke-width", Math.max(0, Number($("strokeWidth").value) || 0));
+$("opacity").onpointerdown = () => {
+  rangeStart = snap();
+};
+$("opacity").oninput = () => {
+  if (selected) {
+    if (!rangeStart) rangeStart = snap();
+    selected.setAttribute("opacity", Number($("opacity").value) / 100);
+    outline();
+  }
+};
+$("opacity").onchange = () => {
+  if (rangeStart) {
+    history.push(rangeStart);
+    future = [];
+    rangeStart = null;
+    changed("تم ضبط الشفافية");
+  }
+};
+$("posX").onchange = () => moveTo("x", Number($("posX").value));
+$("posY").onchange = () => moveTo("y", Number($("posY").value));
+$("scaleDown").onclick = () => scale(0.9);
+$("scaleUp").onclick = () => scale(1.1);
+$("rotate").onclick = () =>
+  mutate((el) => {
+    let b = el.getBBox(),
+      m = el.transform.baseVal.consolidate()?.matrix || new DOMMatrix(),
+      c = new DOMPoint(b.x + b.width / 2, b.y + b.height / 2).matrixTransform(
+        m,
+      );
+    transform(el, "rotate(15 " + c.x + " " + c.y + ")");
+  }, "تم التدوير");
+$("toggle").onclick = toggle;
+$("raise").onclick = () =>
+  mutate((el) => {
+    const n = el.parentNode;
+    n.append(el);
+  }, "تم تقديم العنصر");
+$("lower").onclick = () =>
+  mutate((el) => {
+    el.parentNode.prepend(el);
+  }, "تم إرجاع العنصر");
+$("delete").onclick = () => {
+  if (!selected) return;
+  before();
+  selected.remove();
+  selected = null;
+  changed("تم حذف العنصر. التراجع متاح.");
+};
+$("duplicate").onclick = () => {
+  if (!selected) return;
+  before();
+  const e = selected.cloneNode(true);
+  for (const n of [e, ...e.querySelectorAll("[data-edit-id]")]) {
+    n.removeAttribute("data-edit-id");
+    n.removeAttribute("id");
+    tagEditable(n);
+  }
+  selected.parentNode.append(e);
+  transform(
+    e,
+    "translate(" + vb().width * 0.03 + " " + vb().height * 0.03 + ")",
+  );
+  select(e);
+  changed("تم نسخ العنصر");
+};
+$("addText").onclick = () => {
+  const v = vb(),
+    t = make("text", {
+      x: v.width / 2,
+      y: v.height / 2,
+      "font-size": Math.max(24, v.width * 0.05),
+      "font-family": "Cairo, PackArabic, sans-serif",
+      "font-weight": 700,
+      fill: "#061344",
+      "text-anchor": "middle",
+      direction: "rtl",
+      "data-name": "نص جديد",
+    });
+  t.textContent = "نص جديد";
+  add(t);
+};
+$("addRect").onclick = () => addShape("rect");
+$("addCircle").onclick = () => addShape("circle");
+$("addBg").onclick = () => {
+  const bg = svg.querySelector("#layer-background");
+  if (bg) {
+    select(bg);
+    attr("fill", "#ffffff");
+  } else
+    add(
+      make("rect", {
+        id: "layer-background",
+        width: vb().width,
+        height: vb().height,
+        fill: "#ffffff",
+      }),
+      true,
+    );
+};
+$("removeBg").onclick = () => {
+  const bg = svg.querySelector("#layer-background");
+  if (bg) {
+    select(bg);
+    mutate((el) => el.setAttribute("fill", "none"), "تم جعل الخلفية شفافة");
+  } else status("الخلفية شفافة بالفعل.");
+};
+function pick(mode) {
+  fileMode = mode;
+  $("file").value = "";
+  $("file").click();
+}
+$("addImage").onclick = () => pick("add");
+$("replaceImage").onclick = () => pick("replace");
+$("imageFit").onchange = () => attr("preserveAspectRatio", $("imageFit").value);
+$("file").onchange = () => {
+  const f = $("file").files[0];
+  if (!f) return;
+  if (
+    !["image/png", "image/jpeg", "image/webp"].includes(f.type) ||
+    f.size > 20 * 1024 * 1024
+  ) {
+    status("اختر صورة PNG أو JPG أو WebP لا تتجاوز 20 ميجابايت.");
+    return;
+  }
+  const replacing = fileMode === "replace" ? selected : null;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (replacing && svg.contains(replacing)) {
+      select(replacing);
+      mutate((el) => {
+        el.setAttribute("href", reader.result);
+        el.removeAttributeNS("http://www.w3.org/1999/xlink", "href");
+        el.setAttribute("preserveAspectRatio", "xMidYMid meet");
+      }, "تم استبدال الصورة مع الحفاظ على مكانها.");
+    } else {
+      const v = vb();
+      add(
+        make("image", {
+          x: v.width * 0.25,
+          y: v.height * 0.25,
+          width: v.width * 0.5,
+          height: v.height * 0.5,
+          href: reader.result,
+          preserveAspectRatio: "xMidYMid meet",
+          "data-name": f.name.slice(0, 60),
+        }),
+      );
+    }
+  };
+  reader.readAsDataURL(f);
+};
+$("saveDraft").onclick = () => {
+  try {
+    localStorage.setItem(draftKey(), JSON.stringify(snap()));
+    outline();
+    $("loadDraft").classList.remove("hide");
+    status("تم حفظ المسودة على هذا المتصفح فقط.");
+  } catch (e) {
+    outline();
+    status("مساحة الحفظ غير كافية؛ حمّل SVG للاحتفاظ بالتعديلات.");
+  }
+};
+$("loadDraft").onclick = () => {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey()));
+    if (!d?.xml) return;
+    before();
+    restore(d);
+    changed("تم فتح المسودة.");
+  } catch (e) {
+    status("تعذر فتح المسودة.");
+  }
+};
+document.addEventListener("keydown", (e) => {
+  if (
+    !$("tab-editor").classList.contains("open") ||
+    ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+  )
+    return;
+  if (e.key === "Escape") select(null);
+  if (e.key === "Delete" && selected) $("delete").click();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    if (e.shiftKey) redo();
+    else undo();
+  }
+});
+function loadSvgText(text) {
+  $("preview").innerHTML = text;
+  svg = $("preview").querySelector("svg");
+  uid = 0;
+  history = [];
+  future = [];
+  selected = null;
+  initSvg();
+  refresh();
+}
+
+async function resolveMediaDataUrls(svgText) {
+  const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+  if (doc.querySelector("parsererror")) return svgText;
+  const svg = doc.documentElement;
+  const imgs = [...svg.querySelectorAll("image")];
+  for (const img of imgs) {
+    const href = img.getAttribute("href") || "";
+    if (!href.startsWith("media:")) continue;
+    const id = decodeURIComponent(href.slice(6));
+    const url = mediaMap.get(id);
+    if (!url) continue;
+    try {
+      const blob = await (await fetch(url)).blob();
+      img.setAttribute("href", await U.blobToDataUrl(blob));
+    } catch (_) { /* keep reference */ }
+  }
+  return new XMLSerializer().serializeToString(svg);
+}
+
+function cleanSvg() {
+  if (!svg) return "";
+  const copy = svg.cloneNode(true);
+  copy.querySelectorAll("[data-edit-id]").forEach((e) => e.removeAttribute("data-edit-id"));
+  copy.querySelectorAll("[data-editor-overlay]").forEach((e) => e.remove());
+  const v = vb();
+  copy.setAttribute("width", String(Math.round(v.width)));
+  copy.setAttribute("height", String(Math.round(v.height)));
+  return new XMLSerializer().serializeToString(copy);
+}
+
+async function exportSVG(options = {}) {
+  if (!svg) return { xml: "", w: 0, h: 0 };
+  clearOverlay();
+  const copy = svg.cloneNode(true);
+  copy.querySelectorAll("[data-edit-id]").forEach((e) => e.removeAttribute("data-edit-id"));
+  copy.querySelectorAll("[data-editor-overlay]").forEach((e) => e.remove());
+  const v = vb();
+  const w = Math.round(v.width);
+  const h = Math.round(v.height);
+  if (options.printSizes && project && project.print) {
+    copy.setAttribute("width", w < h ? "210mm" : "297mm");
+    copy.setAttribute("height", w < h ? "297mm" : "210mm");
+  } else {
+    copy.setAttribute("width", String(w));
+    copy.setAttribute("height", String(h));
+  }
+  const st = make("style");
+  st.textContent = fontCSS;
+  copy.prepend(st);
+  const raw = new XMLSerializer().serializeToString(copy);
+  const xml = await resolveMediaDataUrls(raw);
+  return { xml, w, h };
+}
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+async function downloadSVG() {
+  const x = await exportSVG({ printSizes: true });
+  download(new Blob([x.xml], { type: "image/svg+xml;charset=utf-8" }), "تصميم_" + (project?.templateId || "design") + ".svg");
+  status("تم تنزيل SVG (مع الوسائط المضمنة).");
+}
+
+async function downloadPNG() {
+  try {
+    status("جاري تجهيز PNG…");
+    await document.fonts.ready;
+    const x = await exportSVG();
+    const url = URL.createObjectURL(new Blob([x.xml], { type: "image/svg+xml;charset=utf-8" }));
+    const im = new Image();
+    im.src = url;
+    await im.decode();
+    const c = document.createElement("canvas");
+    c.width = x.w;
+    c.height = x.h;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(im, 0, 0, x.w, x.h);
+    const blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("empty"))), "image/png"));
+    URL.revokeObjectURL(url);
+    download(blob, "تصميم_" + (project?.templateId || "design") + ".png");
+    status("تم تنزيل PNG.");
+  } catch (e) {
+    status("تعذر تصدير PNG. استخدم SVG أو أعد المحاولة.");
+    console.error(e);
+  }
+}
+
+function scheduleSave() {
+  if (!project) return;
+  clearTimeout(saveTimer);
+  $("saveStatus").textContent = "جاري الحفظ المحلي…";
+  saveTimer = setTimeout(() => saveProject({ silent: true }), 1200);
+}
+
+async function saveProject(options = {}) {
+  if (!project) return null;
+  project.svg = cleanSvg();
+  project.updatedAt = new Date().toISOString();
+  try {
+    const record = await ST.saveProject(project);
+    const when = U.fmtDate(record.updatedAt);
+    $("saveStatus").textContent = "تم الحفظ المحلي · " + when;
+    if (!options.silent) toast("تم حفظ المشروع على هذا الجهاز.", "ok");
+    return record;
+  } catch (e) {
+    $("saveStatus").textContent = "تعذر الحفظ المحلي";
+    status("تعذر حفظ المشروع محلياً: " + e.message + " — حمّل SVG للاحتفاظ بالتعديلات.");
+    console.error(e);
+    return null;
+  }
+}
+
+function changed(msg = "تم التعديل") {
+  refresh();
+  status(msg);
+  scheduleSave();
+}
+
+function mutate(fn, msg) {
+  if (!selected) return;
+  before();
+  fn(selected);
+  changed(msg);
+}
+
+function resetProject() {
+  if (!project) return;
+  before();
+  loadSvgText(currentBaseSvg);
+  selected = null;
+  changed("تمت استعادة نسخة المشروع الأصلية. يمكنك التراجع.");
+}
+
+function enterProject(p, options = {}) {
+  project = p;
+  mediaMap.forEach((u) => URL.revokeObjectURL(u));
+  mediaMap = new Map();
+  for (const m of p.media || []) if (m.blob) mediaMap.set(m.id, URL.createObjectURL(m.blob));
+  current = data.findIndex((x) => String(x.id) === String(p.templateId));
+  currentBaseSvg = p.svg;
+  $("tab-catalog").classList.add("hide");
+  $("tab-editor").classList.add("open");
+  $("name").value = p.name || "مشروع";
+  $("dimensions").textContent = p.width + " × " + p.height + (p.print ? " · طباعة" : "");
+  $("saveStatus").textContent = "جاهز للعمل";
+  loadSvgText(p.svg);
+  $("loadDraft")?.classList.add("hide");
+  refresh();
+  status("حدد أي عنصر من المعاينة أو قائمة الطبقات.");
+  window.scrollTo({ top: 0, behavior: "instant" });
+  if (!options.silent) saveProject({ silent: true });
+}
+
+async function openTemplate(i, options = {}) {
+  const x = data[i];
+  if (!x) return;
+  const dim = sizeOf(x);
+  const p = {
+    id: options.projectId || U.uid("proj"),
+    name: options.name || templateTitle(x),
+    templateId: x.id,
+    templateTitle: x.title,
+    width: dim.width,
+    height: dim.height,
+    print: isPrint(x),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    svg: source(x),
+    media: [],
+    settings: {},
+    previewUrl: null
+  };
+  enterProject(p);
+}
+
+async function openStoredProject(id) {
+  const full = await ST.loadProjectAssets(id);
+  if (!full) {
+    toast("المشروع غير موجود أو تعذر قراءته.", "danger");
+    return null;
+  }
+  enterProject(full);
+  return full;
+}
+
+async function importMediapackFile(file) {
+  let res;
+  try {
+    res = await MP.importMediapack(file, {
+      onProgress: (p) => { $("saveStatus").textContent = "جاري استيراد الحزمة… " + Math.round(p * 100) + "%"; }
+    });
+  } catch (e) {
+    $("saveStatus").textContent = "تعذر الاستيراد.";
+    toast("تعذر استيراد الحزمة: " + e.message, "danger", 9000);
+    return null;
+  }
+  enterProject(res.project);
+  try { await ST.saveProject(res.project); } catch (_) { /* non-blocking */ }
+  if (res.warnings && res.warnings.length) toast(res.warnings.join(" "), "warn", 6000);
+  else toast("تم استيراد المشروع واستعادة جميع العناصر.", "ok");
+  return res;
+}
+
+async function exportMediapackProject(full) {
+  if (!project) return null;
+  project.svg = cleanSvg();
+  const { blob, manifest } = await MP.exportMediapack(project, { full });
+  download(blob, MP.exportFileName(project.name, full));
+  await ST.saveProject(project).catch(() => { /* non-blocking */ });
+  toast(full ? "تم تصدير المشروع الكامل (.mediapack)." : "تم تصدير المشروع الخفيف (بلا وسائط).", "ok");
+  return manifest;
+}
+
+function printHtmlEscape(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+async function buildPrintHtml() {
+  if (!project) return "";
+  const x = await exportSVG({ printSizes: true });
+  const isPrint = !!project.print;
+  const pageW = isPrint ? (project.width < project.height ? "210mm" : "297mm") : x.w + "px";
+  const pageH = isPrint ? (project.width < project.height ? "297mm" : "210mm") : x.h + "px";
+  const fontFace = [
+    ["400", "Cairo-400.ttf"],
+    ["700", "Cairo-700.ttf"],
+    ["900", "Cairo-900.ttf"]
+  ].map(([w, f]) => `@font-face{font-family:'Cairo';src:url('fonts/${f}') format('truetype');font-weight:${w};font-display:block}`).join("\n");
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>${printHtmlEscape(project.name)}</title>
+<base href="${location.href}">
+<style>
+${fontFace}
+${fontCSS}
+@page{size:${pageW} ${pageH};margin:0}
+html,body{margin:0;padding:0;background:#fff}
+.sheet{width:${pageW};height:${pageH};display:block;background:#fff;overflow:hidden}
+.sheet svg{width:100%;height:100%;display:block}
+</style></head><body><div class="sheet">${x.xml}</div></body></html>`;
+}
+
+function openPrintPreview() {
+  if (!project) return;
+  $("printModal").classList.remove("hide");
+  $("printFrame").srcdoc = "";
+  buildPrintHtml().then((html) => { $("printFrame").srcdoc = html; });
+  status("جاري تجهيز معاينة الطباعة…");
+}
+
+function closePrint() { $("printModal").classList.add("hide"); }
+
+function doPrint() {
+  try {
+    const w = $("printFrame").contentWindow;
+    w.focus();
+    w.print();
+  } catch (e) {
+    status("تعذر فتح طباعة المتصفح.");
+  }
+}
+
+function init(catalog) {
+  data = catalog.records || [];
+  assets = catalog.assets || {};
+  fontCSS = catalog.fontCSS || "";
+  if (fontCSS && !document.getElementById("v3-font-style")) {
+    const st = document.createElement("style");
+    st.id = "v3-font-style";
+    st.textContent = fontCSS;
+    document.head.append(st);
+  }
+  // Image picker now stores blobs as media records instead of data URLs.
+  $("file").onchange = async () => {
+    const f = $("file").files[0];
+    if (!f) return;
+    if (!["image/png", "image/jpeg", "image/webp", "image/avif"].includes(f.type) || f.size > 40 * 1024 * 1024) {
+      status("اختر صورة PNG/JPG/WebP/AVIF لا تتجاوز 40 ميجابايت.");
+      return;
+    }
+    const replacing = fileMode === "replace" ? selected : null;
+    try {
+      const bmp = await U.decodeImage(f);
+      const media = {
+        id: U.uid("med"),
+        name: f.name,
+        type: f.type,
+        size: f.size,
+        sha256: await U.sha256Hex(f),
+        blob: f,
+        width: bmp.width,
+        height: bmp.height
+      };
+      bmp.close?.();
+      mediaMap.set(media.id, URL.createObjectURL(f));
+      if (project) project.media.push(media);
+      if (replacing && svg.contains(replacing)) {
+        select(replacing);
+        mutate((el) => {
+          el.setAttribute("href", "media:" + media.id);
+          el.removeAttributeNS("http://www.w3.org/1999/xlink", "href");
+          el.setAttribute("preserveAspectRatio", "xMidYMid meet");
+        }, "تم استبدال الصورة مع الحفاظ على مكانها.");
+      } else {
+        const v = vb();
+        add(make("image", {
+          x: v.width * 0.25,
+          y: v.height * 0.25,
+          width: v.width * 0.5,
+          height: v.height * 0.5,
+          href: "media:" + media.id,
+          preserveAspectRatio: "xMidYMid meet",
+          "data-name": f.name.slice(0, 60)
+        }));
+      }
+    } catch (e) {
+      status("تعذر قراءة الصورة: " + e.message);
+    }
+  };
+  $("save").onclick = downloadSVG;
+  $("png").onclick = downloadPNG;
+  $("reset").onclick = resetProject;
+  $("saveDraft")?.classList.add("hide");
+  $("loadDraft")?.classList.add("hide");
+  $("saveProject")?.addEventListener("click", () => saveProject());
+  $("exportFull")?.addEventListener("click", () => exportMediapackProject(true));
+  $("exportLight")?.addEventListener("click", () => exportMediapackProject(false));
+  $("openProject")?.addEventListener("click", () => window.MediaPackApp?.openProjectPicker());
+  $("importProject")?.addEventListener("click", () => $("importFile")?.click());
+  $("importFile")?.addEventListener("change", (e) => {
+    const f = e.target.files?.[0];
+    if (f) importMediapackFile(f);
+    e.target.value = "";
+  });
+  $("pdf")?.addEventListener("click", (e) => { e.preventDefault(); openPrintPreview(); });
+  $("printDo")?.addEventListener("click", doPrint);
+  $("printClose")?.addEventListener("click", closePrint);
+  $("printFrame")?.addEventListener("load", () => {
+    const w = $("printFrame").contentWindow;
+    if (w?.document?.fonts?.ready) w.document.fonts.ready.then(() => { $("printDo").disabled = false; }).catch(() => {});
+  });
+  $("textValue")?.addEventListener("input", () => scheduleSave());
+  return {
+    init,
+    openTemplate,
+    openStoredProject,
+    importMediapackFile,
+    saveProject,
+    exportMediapackProject,
+    exportSVG,
+    downloadSVG,
+    downloadPNG,
+    buildPrintHtml,
+    openPrintPreview,
+    getProject: () => project,
+    getMediaMap: () => mediaMap
+  };
+}
+window.MediaPackEditor = {
+  init,
+  openTemplate,
+  openStoredProject,
+  importMediapackFile,
+  saveProject,
+  exportMediapackProject,
+  buildPrintHtml,
+  openPrintPreview,
+  getProject: () => project,
+  getMediaMap: () => mediaMap
+};

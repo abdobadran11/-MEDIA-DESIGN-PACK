@@ -1,0 +1,302 @@
+/* storage.js — Local-First persistence: IndexedDB for projects, OPFS for media when
+   available, IndexedDB blobs as fallback, in-memory as last resort. No uploads. */
+'use strict';
+
+const DB_NAME = 'mediapack-studio';
+const DB_VERSION = 1;
+const MEDIA_STORE = 'media';
+const PROJECT_STORE = 'projects';
+const META_STORE = 'meta';
+
+const memory = { projects: new Map(), media: new Map() };
+let db = null;
+let opfsRoot = null;
+let opfsOK = false;
+let mode = 'pending'; // pending | idb | opfs | memory
+let bootPromise = null;
+
+const openDB = () => new Promise((resolve, reject) => {
+  const req = indexedDB.open(DB_NAME, DB_VERSION);
+  req.onupgradeneeded = () => {
+    const d = req.result;
+    if (!d.objectStoreNames.contains(PROJECT_STORE)) d.createObjectStore(PROJECT_STORE, { keyPath: 'id' });
+    if (!d.objectStoreNames.contains(MEDIA_STORE)) d.createObjectStore(MEDIA_STORE, { keyPath: 'id' });
+    if (!d.objectStoreNames.contains(META_STORE)) d.createObjectStore(META_STORE, { keyPath: 'key' });
+    if (!d.objectStoreNames.contains(MEDIA_STORE)) {
+      const store = d.createObjectStore(MEDIA_STORE, { keyPath: 'id' });
+      if (!store.indexNames.contains('projectId')) store.createIndex('projectId', 'projectId', { unique: false });
+    }
+  };
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => reject(req.error || new Error('IndexedDB error'));
+  req.onblocked = () => reject(new Error('IndexedDB blocked'));
+});
+
+function tx(store, modeName, fn) {
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, modeName);
+    const s = t.objectStore(store);
+    let result;
+    const req = fn(s);
+    if (req) req.onsuccess = () => { result = req.result; };
+    t.oncomplete = () => resolve(result);
+    t.onerror = () => reject(t.error || new Error('transaction failed'));
+    t.onabort = () => reject(t.error || new Error('transaction aborted'));
+  });
+}
+
+async function initStorage() {
+  if (bootPromise) return bootPromise;
+  bootPromise = (async () => {
+    try {
+      if (!('indexedDB' in window)) throw new Error('IndexedDB غير متاح');
+      db = await openDB();
+      mode = 'idb';
+    } catch (e) {
+      db = null;
+      mode = 'memory';
+      console.warn('IndexedDB unavailable; using memory:', e.message);
+    }
+    try {
+      if (navigator.storage && navigator.storage.getDirectory) {
+        opfsRoot = await navigator.storage.getDirectory();
+        // Probe writability without leaving user data behind.
+        const fh = await opfsRoot.getFileHandle('__mediapack_probe', { create: true });
+        const w = await fh.createWritable();
+        await w.write(new Blob(['ok']));
+        await w.close();
+        await opfsRoot.removeEntry('__mediapack_probe');
+        opfsOK = true;
+      } else {
+        opfsOK = false;
+      }
+    } catch (e) {
+      opfsOK = false;
+      opfsRoot = null;
+    }
+    return { mode: db ? 'idb' : 'memory', opfs: opfsOK };
+  })();
+  return bootPromise;
+}
+
+const isIDB = () => !!db && mode !== 'memory';
+
+function mediaKey(projectId, mediaId) { return `${projectId}::${mediaId}`; }
+
+function safePart(s, fallback = 'media') {
+  const cleaned = String(s || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
+  return cleaned || fallback;
+}
+
+function extForType(type, name = '') {
+  const map = {
+    'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/avif': 'avif',
+    'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm'
+  };
+  if (map[type]) return map[type];
+  const m = /\.([a-z0-9]+)$/i.exec(name || '');
+  return m ? m[1] : 'bin';
+}
+
+async function opfsWriteMedia(projectId, media) {
+  if (!opfsOK) return false;
+  try {
+    const dir = await opfsRoot.getDirectoryHandle('projects', { create: true });
+    const pd = await dir.getDirectoryHandle(projectId, { create: true });
+    const md = await pd.getDirectoryHandle('media', { create: true });
+    const ext = extForType(media.type, media.name);
+    const file = `${safePart(media.id, 'media')}.${ext}`;
+    const fh = await md.getFileHandle(file, { create: true });
+    const writable = await fh.createWritable();
+    await writable.write(media.blob);
+    await writable.close();
+    media.file = file;
+    media.storage = 'opfs';
+    return true;
+  } catch (e) {
+    opfsOK = false;
+    return false;
+  }
+}
+
+async function opfsReadMedia(projectId, media) {
+  if (!opfsOK || !media.file) return null;
+  try {
+    const dir = await opfsRoot.getDirectoryHandle('projects');
+    const pd = await dir.getDirectoryHandle(projectId);
+    const md = await pd.getDirectoryHandle('media');
+    const fh = await md.getFileHandle(media.file);
+    return await fh.getFile();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function opfsDeleteProject(projectId) {
+  if (!opfsOK) return;
+  try {
+    const dir = await opfsRoot.getDirectoryHandle('projects');
+    await dir.removeEntry(projectId, { recursive: true });
+  } catch (_) { /* ignore */ }
+}
+
+async function putMediaRecord(projectId, media) {
+  if (!isIDB()) {
+    memory.media.set(mediaKey(projectId, media.id), { ...media, projectId });
+    return;
+  }
+  const record = { ...media, projectId, id: mediaKey(projectId, media.id) };
+  await tx(MEDIA_STORE, 'readwrite', s => s.put(record));
+}
+
+async function loadMediaRecord(projectId, mediaId) {
+  if (!isIDB()) return memory.media.get(mediaKey(projectId, mediaId)) || null;
+  return tx(MEDIA_STORE, 'readonly', s => s.get(mediaKey(projectId, mediaId)));
+}
+
+async function saveProject(project) {
+  await initStorage();
+  const now = new Date().toISOString();
+  const record = {
+    ...project,
+    updatedAt: now,
+    createdAt: project.createdAt || now,
+    media: (project.media || []).map(m => ({
+      id: m.id, name: m.name, type: m.type, size: m.size, sha256: m.sha256,
+      width: m.width || null, height: m.height || null
+    }))
+  };
+  if (!isIDB()) {
+    memory.projects.set(record.id, record);
+    for (const m of project.media || []) memory.media.set(mediaKey(record.id, m.id), { ...m, projectId: record.id });
+    return record;
+  }
+
+  // Persist media first (OPFS when available, else IndexedDB blobs).
+  for (const m of project.media || []) {
+    if (!m.blob) continue;
+    let stored = false;
+    try { stored = await opfsWriteMedia(record.id, m); } catch (_) { stored = false; }
+    if (stored) {
+      await putMediaRecord(record.id, { ...m, blob: undefined, file: m.file, storage: 'opfs' });
+    } else {
+      await putMediaRecord(record.id, m);
+    }
+  }
+
+  await tx(PROJECT_STORE, 'readwrite', s => s.put(record));
+  // Keep a lightweight meta pointer to the last project (used for resume).
+  try { await tx(META_STORE, 'readwrite', s => s.put({ key: 'lastProject', value: record.id })); } catch (_) {}
+  return record;
+}
+
+async function listProjects() {
+  await initStorage();
+  if (!isIDB()) return Array.from(memory.projects.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const all = await tx(PROJECT_STORE, 'readonly', s => s.getAll());
+  return all.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+}
+
+async function getProject(id) {
+  await initStorage();
+  if (!isIDB()) return memory.projects.get(id) || null;
+  return tx(PROJECT_STORE, 'readonly', s => s.get(id));
+}
+
+async function loadProjectAssets(id) {
+  const project = await getProject(id);
+  if (!project) return null;
+  const media = [];
+  for (const m of project.media || []) {
+    let blob = null;
+    if (m.storage === 'opfs' || (!m.blob && opfsOK)) blob = await opfsReadMedia(id, m);
+    if (!blob && isIDB()) {
+      const rec = await loadMediaRecord(id, m.id);
+      blob = rec?.blob || null;
+    }
+    if (blob) media.push({ ...m, blob });
+  }
+  return { ...project, media };
+}
+
+async function deleteProject(id) {
+  await initStorage();
+  if (isIDB()) {
+    await tx(PROJECT_STORE, 'readwrite', s => s.delete(id));
+    const media = await tx(MEDIA_STORE, 'readonly', s => s.getAll());
+    const keys = media.filter(m => m.projectId === id).map(m => m.id);
+    if (keys.length) {
+      await tx(MEDIA_STORE, 'readwrite', s => { for (const k of keys) s.delete(k); });
+    }
+  } else {
+    memory.projects.delete(id);
+    for (const k of Array.from(memory.media.keys())) if (k.startsWith(id + '::')) memory.media.delete(k);
+  }
+  await opfsDeleteProject(id);
+}
+
+async function clearProjectMedia(id) {
+  if (isIDB()) {
+    const media = await tx(MEDIA_STORE, 'readonly', s => s.getAll());
+    const keys = media.filter(m => m.projectId === id).map(m => m.id);
+    if (keys.length) await tx(MEDIA_STORE, 'readwrite', s => { for (const k of keys) s.delete(k); });
+  }
+  for (const k of Array.from(memory.media.keys())) if (k.startsWith(id + '::')) memory.media.delete(k);
+  await opfsDeleteProject(id);
+}
+
+async function storageInfo() {
+  await initStorage();
+  let estimate = { usage: 0, quota: 0 };
+  try { estimate = await navigator.storage.estimate() || estimate; } catch (_) {}
+  let persisted = false;
+  try { persisted = await navigator.storage.persisted ? await navigator.storage.persisted() : false; } catch (_) {}
+  let projects = 0, media = 0;
+  try {
+    if (isIDB()) {
+      projects = (await tx(PROJECT_STORE, 'readonly', s => s.count())) || 0;
+      media = (await tx(MEDIA_STORE, 'readonly', s => s.count())) || 0;
+    } else {
+      projects = memory.projects.size;
+      media = memory.media.size;
+    }
+  } catch (_) {}
+  return {
+    mode: isIDB() ? 'indexedDB' : 'memory',
+    opfs: opfsOK,
+    persisted,
+    usage: estimate.usage || 0,
+    quota: estimate.quota || 0,
+    projects,
+    media,
+    canPersist: !!(navigator.storage && navigator.storage.persist)
+  };
+}
+
+async function requestPersistent() {
+  try {
+    if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist();
+  } catch (_) {}
+  return false;
+}
+
+async function saveMeta(key, value) {
+  await initStorage();
+  if (!isIDB()) { memory.meta = memory.meta || new Map(); memory.meta.set(key, value); return; }
+  await tx(META_STORE, 'readwrite', s => s.put({ key, value }));
+}
+
+async function loadMeta(key) {
+  await initStorage();
+  if (!isIDB()) return (memory.meta || new Map()).get(key) || null;
+  return tx(META_STORE, 'readonly', s => s.get(key)).then(r => r?.value ?? null);
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { initStorage, saveProject, listProjects, getProject, loadProjectAssets,
+    deleteProject, clearProjectMedia, storageInfo, requestPersistent, saveMeta, loadMeta };
+}
+window.MediaPackStorage = {
+  initStorage, saveProject, listProjects, getProject, loadProjectAssets,
+  deleteProject, clearProjectMedia, storageInfo, requestPersistent, saveMeta, loadMeta
+};
