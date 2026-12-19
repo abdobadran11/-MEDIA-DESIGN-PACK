@@ -96,3 +96,20 @@ ZIP يحتوي:
 | 10. رفع سكربتات ونتائج الاختبارات دون بيانات مستخدمين | مكتمل | `tests/run-v41.js` + fixture اصطناعي + `tests/results/V4.1.json` |
 
 V4.2 (محرر السحب/الطبعات/المساطر/الإصدارات) لم يبدأ قبل اعتماد مراجعة V4.1.
+
+## 6. V5.0 White-Label Foundation (مطبَّقة للمراجعة)
+
+| البند | الحالة | الدليل |
+|---|---|---|
+| بنية White-Label: إعداد مؤسسة بدون تعديل المحرك | مكتمل | `white-label/instances/*.json` + `studio/js/white-label.js` + `tools/build-white-label.py` |
+| نسخ مستقلة باسم/شعار/ألوان/خط/قوالب | مكتمل | بناة `badran-tech` و`example-institute` في `dist/` |
+| فصل IndexedDB/OPFS/الإعدادات/الكاش/SW لكل مؤسسة | مكتمل | namespaces + cache names/prefixes + scopes؛ اختبار عزل على نفس الأصل |
+| روابط نشر مستقلة وتحديث موحّد للمحرك | مكتمل | engineSha256 واحد بين النسخ، buildId لكل نسخة، SW version مستقل |
+| حفظ حقوق BADRAN TECH | مكتمل | `white-label/RIGHTS.md` + notice لكل نسخة + حقول rights في الإعدادات |
+| اختبارات White-Label | مكتمل 5/5 | `tests/run-white-label.js` + `tests/results/WHITE-LABEL.json` |
+| ترحيل/حفظ بيانات النسخ الحالية | موثّق بقيود | `/studio/` يبقى namespace `default`؛ النسخ الجديدة namespace خاص؛ التصدير/الاستيراد أو أداة ترحيل لاحقة |
+
+- البناء ينسخ المحرك دون تعديل، ويولّد manifest/أيقونات/إعدادات/engine-manifest/إشعار.
+- الكتالوج الأساسي 81 باقٍ؛ `includeIds/excludeIds` يضيّق، و`customPackUrl` يضيف وقت التشغيل.
+- `dist/` مُولَّد وغير مُتتبَّع؛ البناء قابل للتكرار.
+- V4.2 ولم تبدأ؛ V5.0 هنا أساس هندسي للهوية/النشر لا تقرير إصدار نهائي.

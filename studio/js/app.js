@@ -154,7 +154,9 @@ function applyCatalogFilter() {
   }
 
   if (!total) grid.innerHTML = '<div class="empty">لا توجد نتائج مطابقة للبحث.</div>';
-  $("catalogStatus").textContent = `عرض ${total} من ${state.catalog.records.length} عنصراً (60 قالباً + 21 إطاراً).`;
+  const totalTemplates = state.catalog.templates.length;
+  const totalFrames = state.catalog.frames.length;
+  $("catalogStatus").textContent = `عرض ${total} من ${state.catalog.records.length} عنصراً (${totalTemplates} قالباً + ${totalFrames} إطاراً).`;
 }
 
 async function svgThumb(svg) {
@@ -333,8 +335,11 @@ window.MediaPackApp = { openProjectPicker };
 
 async function boot() {
   try {
+    const WL = window.MediaPackWhiteLabel;
+    if (WL) await WL.ready();
     await ST.initStorage();
     state.catalog = await CAT.loadCatalog("../");
+    if (WL) state.catalog = await WL.applyCatalog(state.catalog);
     state.editor = MediaPackEditor.init(state.catalog);
     await Promise.all([
       MediaPackImage.init(),
@@ -347,7 +352,8 @@ async function boot() {
     refreshStorage();
     if ("serviceWorker" in navigator) {
       const appScope = new URL("./", location.href).pathname;
-      navigator.serviceWorker.register("sw.js?v=4.1", { scope: "./" }).then(async (reg) => {
+      const swVersion = WL?.config?.serviceWorker?.scriptVersion || "4.1";
+      navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(swVersion)}`, { scope: "./" }).then(async (reg) => {
         // Never let a broader-scope SW control this app path on a shared origin.
         const scopePath = reg.scope ? new URL(reg.scope).pathname : "";
         if (reg.scope && !scopePath.startsWith(appScope)) {

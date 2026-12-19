@@ -68,6 +68,17 @@
 - إصلاح مطابقة وسائط الخفيف/الكامل وتحذيراتها.
 - إضافة حجز أخطاء الاستيراد وعرض رسالة واضحة.
 
+### V5.0 — White-Label Foundation
+
+- إعدادات مؤسسة مستقلة (`white-label/instances/*.json`) بلا تعديل `studio/js` أو `studio/index.html`.
+- `studio/js/white-label.js`: تحميل/تطبيق الاسم/الشعار/الألوان/الخط/الـmeta ونطاق الكتالوج.
+- فصل التخزين: `storage.namespace` يحدد قاعدة IndexedDB ومجلد OPFS؛ `default` يحافظ على النسخة الحالية.
+- فصل الكاش/SW: `cacheName/cachePrefix` فريدان لكل نسخة، وتسجيل النطاق الصحيح.
+- بنية `tools/build-white-label.py`: نسخ محرك غير معدّل + manifest/أيقونات/engine-manifest/إشعار + buildId مستقل.
+- نسخة Badran ونسخة مؤسسة تجريبية؛ اختبار 5/5 يشمل عزل مشاريع/OPFS وتغيير الإعداد دون تغيير هاش المحرك.
+- توثيق `ARCHITECTURE.md` و`white-label/README.md` و`white-label/RIGHTS.md`.
+- قيود: ترحيل بيانات `/studio/` القديمة غير آلي؛ لا يُختبر controller/offline حقيقي/Safari/iOS في هذه البيئة.
+
 ## ما لم يكتمل / قيود
 
 - لا يوجد بعد FFmpeg.wasm/WebCodecs لتحويل الصوت/AAC وتحسين MP4.

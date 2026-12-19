@@ -2,21 +2,37 @@
    available, IndexedDB blobs as fallback, in-memory as last resort. No uploads. */
 'use strict';
 
-const DB_NAME = 'mediapack-studio';
-const DB_VERSION = 1;
 const MEDIA_STORE = 'media';
 const PROJECT_STORE = 'projects';
 const META_STORE = 'meta';
+const DB_VERSION = 1;
 
 const memory = { projects: new Map(), media: new Map() };
 let db = null;
+let dbName = 'mediapack-studio';
+let namespaceReady = false;
 let opfsRoot = null;
+let opfsNamespace = 'default';
 let opfsOK = false;
 let mode = 'pending'; // pending | idb | opfs | memory
 let bootPromise = null;
 
+function safeNamespace(value) {
+  const cleaned = String(value || 'default').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+  return cleaned || 'default';
+}
+
+async function ensureNamespace() {
+  if (namespaceReady) return;
+  const WL = window.MediaPackWhiteLabel;
+  if (WL && typeof WL.ready === 'function') await WL.ready();
+  opfsNamespace = safeNamespace(WL?.config?.storage?.namespace || 'default');
+  dbName = opfsNamespace === 'default' ? 'mediapack-studio' : `mediapack-studio-${opfsNamespace}`;
+  namespaceReady = true;
+}
+
 const openDB = () => new Promise((resolve, reject) => {
-  const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(dbName, DB_VERSION);
   req.onupgradeneeded = () => {
     const d = req.result;
     if (!d.objectStoreNames.contains(PROJECT_STORE)) d.createObjectStore(PROJECT_STORE, { keyPath: 'id' });
@@ -50,6 +66,7 @@ async function initStorage() {
   bootPromise = (async () => {
     try {
       if (!('indexedDB' in window)) throw new Error('IndexedDB غير متاح');
+      await ensureNamespace();
       db = await openDB();
       mode = 'idb';
     } catch (e) {
@@ -59,7 +76,8 @@ async function initStorage() {
     }
     try {
       if (navigator.storage && navigator.storage.getDirectory) {
-        opfsRoot = await navigator.storage.getDirectory();
+        const root = await navigator.storage.getDirectory();
+        opfsRoot = opfsNamespace === 'default' ? root : await root.getDirectoryHandle(opfsNamespace, { create: true });
         // Probe writability without leaving user data behind.
         const fh = await opfsRoot.getFileHandle('__mediapack_probe', { create: true });
         const w = await fh.createWritable();
@@ -267,6 +285,9 @@ async function storageInfo() {
   return {
     mode: isIDB() ? 'indexedDB' : 'memory',
     opfs: opfsOK,
+    namespace: opfsNamespace,
+    dbName,
+    opfsNamespace,
     persisted,
     usage,
     quota,

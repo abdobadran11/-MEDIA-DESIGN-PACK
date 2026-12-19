@@ -68,3 +68,12 @@ python3 -m http.server 8765
 - التشغيل: `python3 -m http.server 8765` من الجذر ثم `http://127.0.0.1:8765/studio/index.html`.
 - قيود: فشل التخزين اختُبر بحقن عيّنة/QuotaExceeded وليس امتلاء قرص حقيقي؛ Safari/iOS/تثبيت PWA والتجارب الحقيقية باقية؛ إعادة تحقق offline في هذه البيئة غير ممكنة لأن SW لا يُسند تحكّم للصفحة (controller null) حتى مع SW تجريبي بسيط؛ يجب إعادتها على GitHub Pages/جهاز حقيقي. V4.2 لم تبدأ.
 - الخطوة التالية: مراجعة مركز التنسيق/المالك؛ بعد الاعتماد فقط: دمج مقصود/نشر/تحقق نشر. لا نشر تلقائي.
+## V5.0 — White-Label Foundation (قيد المراجعة)
+
+- طُبّقت بنية White-Label على `develop/v4-local-studio` دون دمج/نشر: إعدادات مؤسسة في `white-label/instances/`، و`white-label.js` لتطبيقها، وفصل storage/cache/SW، و`tools/build-white-label.py` لبناء نسخ مستقلة من محرك مشترك.
+- المحرك لم يُعدّل لتلك النسخ؛ البناء ينسخ `studio/` ويولّد `white-label.config.json`/manifest/أيقونات/engine-manifest/إشعار. `dist/` مُولَّد وغير مُتتبَّع.
+- الاختبارات: `NODE_PATH=... node tests/run-white-label.js` — 5/5 passed (`tests/results/WHITE-LABEL.json`)، وتشمل عزل IndexedDB/OPFS/كاش/SW scope بين تطبيقين على نفس الأصل، وعزل المشاريع، وتغيير الإعداد دون تغيير `engineSha256`.
+- V4.1 أعاد الاختبار: 9/9 passed (`V41_ALL_PASS`). النسخة الافتراضية `/studio/` بقيت namespace `default`/cache v4.1 للحفاظ على بياناتها.
+- التشغيل: `python3 tools/build-white-label.py` ثم افتح `dist/<slug>/index.html` (redirect إلى `studio/`) أو انسخ `dist/<slug>/` لنطاق/مسار نشر مستقل.
+- قيود: ترحيل بيانات `/studio/` القديمة غير آلي (تصدير/استيراد أو أداة لاحقة)؛ controller/offline الحقيقي وSafari/iOS/تثبيت/لمس وامتلاء قرص فعلي غير مُختبر هنا؛ لا نشر/دمج تلقائي.
+- الخطوة التالية: مراجعة مركز التنسيق/المالك؛ بعد الاعتماد فقط: دمج/نشر مقصود + تحقق PWA/نشر حقيقي. V4.2 لم تبدأ.

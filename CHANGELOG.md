@@ -46,3 +46,22 @@
 
 ### ملاحظة
 لا يوجد نشر/دمج في `main` قبل مراجعة مركز التنسيق والمالك. V4.2 لم تبدأ.
+## [Unreleased] — V5.0 White-Label Foundation
+
+### أضيف
+- `white-label/instances/badran-tech.json` و`example-institute.json` وإعدادات قوالب/namespace/cache.
+- `studio/js/white-label.js` لقراءة الإعدادات وتطبيق الهوية/الكتالوج وقت التشغيل.
+- `studio/js/storage.js` namespace لـIndexedDB/OPFS مع الحفاظ على `default` للنسخة الحالية.
+- `studio/sw.js`/cache names و`studio/js/app.js` تسجيل إصدار SW من الإعدادات.
+- `tools/build-white-label.py` لبناء نسخ مستقلة من محرك مشترك، مع manifest/أيقونات/engine-manifest/إشعار وroot redirect.
+- `ARCHITECTURE.md`، `white-label/README.md`، `white-label/RIGHTS.md`.
+- `tests/run-white-label.js` + `tests/results/WHITE-LABEL.json` (5/5).
+
+### إصلاح/تغيير
+- التخزين الافتراضي في `/studio/` بقي `mediapack-studio`/OPFS جذر للحفاظ على بيانات V4.1؛ نسخ البناء تستخدم namespace خاص.
+- `catalogStatus` الآن يعرض الأعداد الفعلية بعد التصفية.
+- `identity.js` يستقبل هوية البرنامج من إعدادات النشر، مع إبقاء هويات المؤسسات منفصلة.
+- البناء يمنع تكرار slug/namespace/cacheName/cachePrefix، ويحسب engineSha256/buildId.
+
+### ملاحظة
+لا نشر/دمج في `main` قبل مراجعة مركز التنسيق والمالك. V4.2 لم تبدأ. ترحيل بيانات `/studio/` القديمة إلى namespace جديد يحتاج تصدير/استيراد أو أداة لاحقة.

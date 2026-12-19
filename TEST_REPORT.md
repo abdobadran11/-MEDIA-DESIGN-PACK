@@ -66,3 +66,27 @@
 - الاختبارات تستخدم قالباً أصلياً ومجرّد `tests/fixtures/photo.png` (900×600)، ولا تنقل بيانات مستخدمين أو ملفات/projects حقيقية.
 - V4.2 (السحب/التحديد المتعدد/التجميع/المساطر/سجل الإصدارات/اللمس) لم يبدأ لأن V4.1 لم تُعتمد بعد.
 - إعادة تحقق PWA/offline في هذه البيئة لم تُنجح: Service Worker يُسجَّل/يُنشّط ويخزّن الأصول، لكن Chromium 150/152 (headless أو headed) لا يضع `navigator.serviceWorker.controller` حتى مع SW تصغير تجريبي بسيط؛ لذلك تعتبر نتيجة offline السابقة قبل V4.1 غير مُعادة تحقّق هنا، وينبغي اختبارها على GitHub Pages/جهاز حقيقي. اختبار عزل النطاق/الكاش في `tests/run-v41.js` يمر لأنه يفحص التسجيل/النطاق/الكاش لا التحكّم بالصفحة.
+
+## V5.0 — White-Label Foundation (نتائج فعليّة)
+
+التاريخ: 2026-12-18
+البيئة: Linux/kali، Chromium headless via Playwright 1.55، Node 24، Python 3/Pillow.
+الخدمة: خادم محلي مؤقت على جذر المستودع يخدم `dist/`.
+الأمر: `NODE_PATH=... node tests/run-white-label.js` (الاختبار يبني `dist/` تلقائياً).
+النتيجة: **5/5 passed** — النتائج الآلية في `tests/results/WHITE-LABEL.json`.
+
+| # | الاختبار | النتيجة | الدليل/الإجراء |
+|---|---|---|---|
+| 1 | بناء نسخ مستقلة بهاش محرك واحد | نجح | بناة `badran-tech` و`example-institute`، `engineSha256` واحد، `buildId` مختلف، manifest/أيقونات/إشعار/root redirect موجودان |
+| 2 | Badran: كتالوج كامل + namespace/cache/SW خاصان | نجح | 81 عنصراً، DB `mediapack-studio-badran-tech`، OPFS `badran-tech`، كاش `media-studio-os-badran-v5`، scope `/dist/badran-tech/studio/` |
+| 3 | Example: كتالوج مفلتر + namespace/cache/SW منفصلان | نجح | 4 قوالب، DB/OPFS `example-institute`، كاش `media-studio-os-example-v5`، scope منفصل، شعار/اسم/Manifest مختلفان |
+| 4 | عزل المشاريع/OPFS بين تطبيقين على نفس الأصل | نجح | كل تطبيق يرى مشروعه فقط؛ مرجع IndexedDB/OPFS متبادل مرفوض؛ sentinel في OPFS لا يظهر للطرف الآخر |
+| 5 | تغيير ملف الإعدادات دون تغيير المحرك | نجح | نسخة/كتالوج معدّلان عند إعادة التحميل، و`engineSha256` بلا تغيير |
+
+### ملاحظات V5.0
+- البناء ينسخ `studio/` دون تعديل ويحسب `engineSha256` من `index.html`/`css`/`js`/`sw.js`/الخطوط؛ الإعدادات والأيقونات/Manifest ليست محركاً.
+- `dist/` مُولَّد وغير مُتتبَّع (`.gitignore`)؛ `python3 tools/build-white-label.py` يبنيه ويكتب `dist/white-label-manifest.json`.
+- الاختبار يستخدم مجرّدات/أسماء مشاريع تجريبية، ولا يرفع بيانات مستخدمين.
+- لم يُختبر controller/offline الحقيقي في هذه البيئة (Sw يُسجّل/يخزّن لكن controller يبقى null في headless)؛ الاختبار يفحص التسجيل/النطاق/الكاش/الأسماء لا الـoffline. يلزم إعادة اختبار PWA على GitHub Pages/جهاز حقيقي.
+- Safari/iOS/تثبيت/لمس حقيقي وامتلاء قرص فعلي باقيان؛ ترحيل بيانات `/studio/` القديمة (namespace `default`) إلى namespace جديد يحتاج تصدير/استيراد أو أداة لاحقة.
+- V4.1 أعاد الاختبار بعد التغييرات: **9/9 passed** (`V41_ALL_PASS`).

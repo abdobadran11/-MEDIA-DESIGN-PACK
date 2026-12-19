@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "slug": "badran-tech",
+  "name": "MEDIA STUDIO OS",
+  "shortName": "MEDIA STUDIO OS",
+  "developer": "BADRAN TECH",
+  "description": "نسخة BADRAN TECH الرسمية: استوديو تصميم محلي الأول مع 81 قالباً وإطاراً.",
+  "tagline": "MEDIA STUDIO OS · BADRAN TECH · Local-First",
+  "engine": { "version": "5.0.0-white-label" },
+  "logo": null,
+  "brandInitials": "MS",
+  "colors": {
+    "primary": "#061344",
+    "accent": "#c9a54a",
+    "font": "Cairo"
+  },
+  "storage": { "namespace": "badran-tech" },
+  "serviceWorker": {
+    "cacheName": "media-studio-os-badran-v5",
+    "cachePrefix": "media-studio-os-badran-",
+    "scriptVersion": "5.0.0-white-label"
+  },
+  "catalog": {},
+  "rights": {
+    "developer": "BADRAN TECH",
+    "engineLicense": "Proprietary — BADRAN TECH",
+    "notice": "المحرك وتطويره ملك BADRAN TECH. هذه النسخة مهيّئة باسم المؤسسة ولا تنطوي على نقل ملكية المحرك أو ترخيصه."
+  }
+}

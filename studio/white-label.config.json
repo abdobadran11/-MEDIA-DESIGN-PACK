@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "slug": "default",
+  "name": "MEDIA STUDIO OS",
+  "shortName": "MEDIA STUDIO OS",
+  "developer": "BADRAN TECH",
+  "description": "استوديو تصميم محلي الأول، يعمل على الكمبيوتر والهاتف والتابلت.",
+  "tagline": "BADRAN TECH · Local-First · محفوظ على جهازك",
+  "engine": { "version": "4.1" },
+  "logo": null,
+  "brandInitials": "MS",
+  "colors": {
+    "primary": "#061344",
+    "accent": "#c9a54a",
+    "font": "Cairo"
+  },
+  "storage": { "namespace": "default" },
+  "serviceWorker": {
+    "cacheName": "media-studio-os-v4.1",
+    "cachePrefix": "media-studio-os-",
+    "scriptVersion": "4.1"
+  },
+  "catalog": {},
+  "rights": {
+    "developer": "BADRAN TECH",
+    "engineLicense": "Proprietary — BADRAN TECH",
+    "notice": "محرك MEDIA STUDIO OS وتطويره ملك BADRAN TECH. الإعدادات والهوية والمحتوى لا تنطوي على نقل ملكية المحرك."
+  }
+}

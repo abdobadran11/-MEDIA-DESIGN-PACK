@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "slug": "example-institute",
+  "name": "مؤسسة النموذج",
+  "shortName": "مؤسسة النموذج",
+  "developer": "BADRAN TECH",
+  "description": "نموذج نشر مستقل لمؤسسة تجريبية، يوضح كيف تُطبق الهوية والمحتوى دون تعديل المحرك.",
+  "tagline": "نسخة مؤسسية تجريبية · بيانات محلية",
+  "engine": { "version": "5.0.0-white-label" },
+  "logo": "assets/example-logo.svg",
+  "brandInitials": "EX",
+  "colors": {
+    "primary": "#1d4ed8",
+    "accent": "#0f766e",
+    "font": "Cairo"
+  },
+  "storage": { "namespace": "example-institute" },
+  "serviceWorker": {
+    "cacheName": "media-studio-os-example-v5",
+    "cachePrefix": "media-studio-os-example-",
+    "scriptVersion": "5.0.0-white-label"
+  },
+  "catalog": {
+    "includeIds": ["01", "02", "03", "31"]
+  },
+  "rights": {
+    "developer": "BADRAN TECH",
+    "engineLicense": "Proprietary — BADRAN TECH",
+    "notice": "المحرك وتطويره ملك BADRAN TECH. الهوية والمحتوى التجريبي لنموذج المؤسسة لا ينطوي على نقل ملكية المحرك."
+  }
+}

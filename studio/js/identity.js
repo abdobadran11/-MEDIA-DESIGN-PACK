@@ -18,7 +18,7 @@
   };
 
   // Product identity is intentionally separate from organization identities.
-  const APP_IDENTITY = Object.freeze({
+  let APP_IDENTITY = Object.freeze({
     id: "app",
     name: "MEDIA STUDIO OS",
     kind: "app",
@@ -26,8 +26,14 @@
     primary: "#061344",
     accent: "#c9a54a",
     font: "Cairo",
-    frame: ""
+    frame: "",
+    developer: "BADRAN TECH"
   });
+
+  function syncAppIdentity() {
+    const wl = window.MediaPackWhiteLabel;
+    if (wl && typeof wl.getAppIdentity === "function") APP_IDENTITY = Object.freeze(wl.getAppIdentity());
+  }
 
   let identities = [];
   let activeId = "default";
@@ -170,6 +176,7 @@
 
   async function init(catalogArg) {
     catalog = catalogArg || null;
+    syncAppIdentity();
 
     let stored = null;
     try { stored = await ST.loadMeta("mediapack.identities"); } catch (_) { /* ignore */ }
@@ -177,7 +184,19 @@
     if (!list.length) {
       let legacy = null;
       try { legacy = await ST.loadMeta("mediapack.identity"); } catch (_) { /* ignore */ }
-      list = [{ id: "default", name: "BADRAN TECH", kind: "organization", ...sanitizeVisual(legacy || {}) }];
+      const wl = window.MediaPackWhiteLabel;
+      const defaultVisual = {
+        ...DEFAULTS,
+        primary: wl?.config?.colors?.primary || DEFAULTS.primary,
+        accent: wl?.config?.colors?.accent || DEFAULTS.accent,
+        font: wl?.config?.colors?.font || DEFAULTS.font
+      };
+      list = [{
+        id: "default",
+        name: wl?.config?.developer || "BADRAN TECH",
+        kind: "organization",
+        ...sanitizeVisual(legacy || defaultVisual)
+      }];
     }
     identities = list;
 
@@ -385,7 +404,7 @@
   window.MediaPackIdentity = {
     init,
     get: () => active(),
-    getApp: () => APP_IDENTITY,
+    getApp: () => { syncAppIdentity(); return APP_IDENTITY; },
     list: () => identities.map((i) => ({ ...i })),
     sanitize: sanitizeVisual,
     save: persist
