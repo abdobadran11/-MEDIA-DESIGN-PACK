@@ -57,8 +57,11 @@ async function loadCatalog(base = '../') {
   const records = pack.records || [];
   const templates = records.filter(r => r.id !== 'إطار');
   const frames = records.filter(r => r.id === 'إطار');
-  if (templates.length !== 60) throw new Error('عدد القوالب ليس 60: ' + templates.length);
-  if (frames.length !== 21) throw new Error('عدد الإطارات ليس 21: ' + frames.length);
+  // Institutional builds intentionally ship a subset; the runtime applies the
+  // deployment filter after loading. Validate the full catalog in V4.1 tests.
+  if (templates.length !== 60 || frames.length !== 21) {
+    console.warn(`Catalog subset loaded: ${templates.length} templates / ${frames.length} frames`);
+  }
   return { records, templates, frames, assets: pack.assets || {}, fontCSS: pack.fontCSS || '', categories: CATALOG_CATEGORIES, descriptions: CATALOG_DESCRIPTIONS };
 }
 

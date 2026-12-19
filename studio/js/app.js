@@ -336,7 +336,17 @@ window.MediaPackApp = { openProjectPicker };
 async function boot() {
   try {
     const WL = window.MediaPackWhiteLabel;
-    if (WL) await WL.ready();
+    if (WL) {
+      await WL.ready();
+      if (WL.isBlocked()) {
+        const status = WL.getConfigStatus();
+        $("boot").textContent = status === "conflict"
+          ? "تعذر التشغيل: تعارض في اسم التخزين/الكاش مع نسخة أخرى على هذا الأصل. استخدم origins مستقلة أو صحّح الإعدادات."
+          : "تعذر التشغيل: ملف إعدادات الهوية مفقود/تالف ولا توجد نسخة محفوظة لهذه النسخة. اتصل بالمسؤول.";
+        $("boot").classList.remove("hide");
+        return;
+      }
+    }
     await ST.initStorage();
     state.catalog = await CAT.loadCatalog("../");
     if (WL) state.catalog = await WL.applyCatalog(state.catalog);
@@ -364,6 +374,9 @@ async function boot() {
     }
     $("boot").classList.add("hide");
     $("topStatus").textContent = "جاهز · Local-First";
+    if (WL?.config?.status === "restored") {
+      setTimeout(() => U.toast("تم استعادة إعدادات النشر من نسخة محفوظة. راجع ملف الإعدادات عند الإمكان.", "warn"), 600);
+    }
   } catch (e) {
     console.error(e);
     $("boot").textContent = "تعذر تشغيل الاستوديو: " + e.message;

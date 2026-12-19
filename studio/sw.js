@@ -14,6 +14,8 @@ const ASSETS = [
   "js/image-studio.js", "js/print-studio.js", "js/video-studio.js", "js/app.js",
   "./white-label.config.json", "./manifest.webmanifest",
   "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png",
+  "../preview.jpg",
+  "fonts/Cairo-400.ttf", "fonts/Cairo-700.ttf", "fonts/Cairo-900.ttf",
   "../parts.json",
   "../pack/part-000.txt", "../pack/part-001.txt", "../pack/part-002.txt", "../pack/part-003.txt",
   "../pack/part-004.txt", "../pack/part-005.txt", "../pack/part-006.txt", "../pack/part-007.txt",
@@ -29,6 +31,7 @@ const ASSETS = [
 
 let ACTIVE_CACHE = null;
 let ACTIVE_PREFIX = null;
+let PARENT_ASSETS = false;
 
 async function readConfig() {
   try {
@@ -37,10 +40,11 @@ async function readConfig() {
     const cfg = await res.json();
     return {
       cacheName: cfg.serviceWorker?.cacheName || DEFAULT_CONFIG.serviceWorker.cacheName,
-      cachePrefix: cfg.serviceWorker?.cachePrefix || DEFAULT_CONFIG.serviceWorker.cachePrefix
+      cachePrefix: cfg.serviceWorker?.cachePrefix || DEFAULT_CONFIG.serviceWorker.cachePrefix,
+      parentAssets: Boolean(cfg.serviceWorker?.parentAssets)
     };
   } catch (_) {
-    return { ...DEFAULT_CONFIG.serviceWorker };
+    return { ...DEFAULT_CONFIG.serviceWorker, parentAssets: false };
   }
 }
 
@@ -49,6 +53,7 @@ self.addEventListener('install', (event) => {
     const cfg = await readConfig();
     ACTIVE_CACHE = cfg.cacheName;
     ACTIVE_PREFIX = cfg.cachePrefix;
+    PARENT_ASSETS = cfg.parentAssets;
     const cache = await caches.open(ACTIVE_CACHE);
     await cache.addAll(ASSETS);
     await self.skipWaiting();
@@ -60,6 +65,7 @@ self.addEventListener('activate', (event) => {
     const cfg = await readConfig();
     ACTIVE_CACHE = cfg.cacheName;
     ACTIVE_PREFIX = cfg.cachePrefix;
+    PARENT_ASSETS = cfg.parentAssets;
     const keys = await caches.keys();
     // Remove only this app's own cache generations; never touch other apps on the origin.
     await Promise.all(keys.filter((k) => k !== ACTIVE_CACHE && k.startsWith(ACTIVE_PREFIX)).map((k) => caches.delete(k)));
@@ -74,7 +80,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   // Keep the worker scoped to this app directory even if registration is broad.
   const appScope = new URL("./", self.location.href).pathname;
-  if (!url.pathname.startsWith(appScope)) return;
+  const parentRoot = new URL("../", self.location.href).pathname;
+  const rootCatalog = url.pathname === "/parts.json" || url.pathname.startsWith("/pack/") || url.pathname === "/preview.jpg";
+  if (!url.pathname.startsWith(appScope) && !(PARENT_ASSETS && url.pathname.startsWith(parentRoot)) && !rootCatalog) return;
   event.respondWith((async () => {
     const cache = await caches.open(ACTIVE_CACHE || DEFAULT_CONFIG.serviceWorker.cacheName);
     const hit = await cache.match(req, { ignoreSearch: true });

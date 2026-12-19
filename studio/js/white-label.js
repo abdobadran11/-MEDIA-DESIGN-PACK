@@ -31,6 +31,9 @@
 
   const $ = (id) => document.getElementById(id);
   const hex = (value, fallback) => (/^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value) : fallback);
+  const CONFIG_SNAPSHOT_KEY = 'mediapack.white-label.config.v1';
+  const REGISTRY_KEY = 'mediapack.white-label.registry.v1';
+  const SNAPSHOT_LIMIT = 262144;
 
   function initials(name) {
     const cleaned = String(name || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2);
@@ -60,6 +63,7 @@
         font: String(colors.font || 'Cairo')
       },
       storage: { namespace: String(storage.namespace || 'default').slice(0, 80) },
+      strictConfig: Boolean(r.strictConfig),
       serviceWorker: {
         cacheName: String(sw.cacheName || 'media-studio-os-v4.1').slice(0, 120),
         cachePrefix: String(sw.cachePrefix || 'media-studio-os-').slice(0, 120),
@@ -134,17 +138,119 @@
     setMeta('apple-mobile-web-app-title', config.shortName);
   }
 
+  function snapshotKey() {
+    return `${CONFIG_SNAPSHOT_KEY}:${location.pathname.replace(/\/index\.html$/, '')}`;
+  }
+
+  function readSnapshot() {
+    try {
+      const raw = localStorage.getItem(snapshotKey());
+      if (!raw) return null;
+      return normalizeConfig(JSON.parse(raw));
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function saveSnapshot(value) {
+    try {
+      const raw = JSON.stringify(value);
+      if (raw.length > SNAPSHOT_LIMIT) return false;
+      localStorage.setItem(snapshotKey(), raw);
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function readRegistry() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(REGISTRY_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function writeRegistry(list) {
+    try {
+      localStorage.setItem(REGISTRY_KEY, JSON.stringify(list));
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  // Per-origin registry is a last-resort guard for same-origin deployments.
+  // It is not a security boundary: institutional isolation requires separate
+  // origins. It catches accidental duplicate namespace/cache names before the
+  // app opens either storage or registers a service worker.
+  function registerDeployment(cfg) {
+    const registry = readRegistry();
+    const same = registry.find((e) => e && e.slug === cfg.slug);
+    const other = registry.find((e) =>
+      e && e.slug !== cfg.slug &&
+      (e.namespace === cfg.storage.namespace ||
+       e.cacheName === cfg.serviceWorker.cacheName ||
+       e.cachePrefix === cfg.serviceWorker.cachePrefix)
+    );
+
+    if ((same && (same.namespace !== cfg.storage.namespace || same.cacheName !== cfg.serviceWorker.cacheName)) || other) {
+      config.conflict = true;
+      config.conflictWith = other || same;
+      return false;
+    }
+
+    const next = registry.filter((e) => !e || e.slug !== cfg.slug);
+    next.push({
+      slug: cfg.slug,
+      namespace: cfg.storage.namespace,
+      cacheName: cfg.serviceWorker.cacheName,
+      cachePrefix: cfg.serviceWorker.cachePrefix,
+      engineVersion: cfg.engine.version,
+      updatedAt: Date.now()
+    });
+    writeRegistry(next);
+    return true;
+  }
+
   async function load() {
+    let loaded = null;
+    let source = 'file';
     try {
       const url = new URL('white-label.config.json', document.baseURI);
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      config = normalizeConfig(await res.json());
+      loaded = normalizeConfig(await res.json());
     } catch (err) {
-      // A build should always ship the settings file. Falling back keeps the
-      // studio usable, but the warning is visible in the diagnostic console.
-      console.warn('White-label config unavailable; using defaults.', err);
-      config = normalizeConfig(DEFAULT_CONFIG);
+      // Settings loss must not silently fall back to another namespace. If a
+      // snapshot for this exact deployment path exists, restore it and expose
+      // a warning; otherwise the app blocks rather than opening "default".
+      const snapshot = readSnapshot();
+      if (snapshot) {
+        loaded = snapshot;
+        source = 'snapshot';
+      } else {
+        config = normalizeConfig(DEFAULT_CONFIG);
+        config.strictConfig = true;
+        config.storage.namespace = '';
+        config.missing = true;
+        config.status = 'missing';
+        applyBranding();
+        applyMeta();
+        return config;
+      }
+    }
+
+    config = loaded;
+    config.status = source === 'snapshot' ? 'restored' : 'ok';
+    if (source === 'snapshot') {
+      config.warning = 'تم استعادة إعدادات النشر من نسخة محفوظة؛ تأكد من صحة ملف الإعدادات.';
+    }
+    if (!registerDeployment(config)) {
+      config.status = 'conflict';
+    } else if (source === 'file') {
+      saveSnapshot(config);
     }
     applyBranding();
     applyMeta();
@@ -213,6 +319,8 @@
     ready,
     load,
     get config() { return config; },
+    isBlocked() { return config.status === 'missing' || config.status === 'conflict' || config.missing === true; },
+    getConfigStatus() { return config.status; },
     getAppIdentity,
     applyCatalog
   };

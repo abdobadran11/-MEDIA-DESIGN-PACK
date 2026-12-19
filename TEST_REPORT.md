@@ -65,7 +65,7 @@
 - عزل SW اختُبر بكاش مخصص لموقع آخر على نفس الأصل قبل تفعيل SW؛ الكاش الآخر بقي. لم تُختبر نسخة Safari/iOS PWA أو تثبيت حقيقي.
 - الاختبارات تستخدم قالباً أصلياً ومجرّد `tests/fixtures/photo.png` (900×600)، ولا تنقل بيانات مستخدمين أو ملفات/projects حقيقية.
 - V4.2 (السحب/التحديد المتعدد/التجميع/المساطر/سجل الإصدارات/اللمس) لم يبدأ لأن V4.1 لم تُعتمد بعد.
-- إعادة تحقق PWA/offline في هذه البيئة لم تُنجح: Service Worker يُسجَّل/يُنشّط ويخزّن الأصول، لكن Chromium 150/152 (headless أو headed) لا يضع `navigator.serviceWorker.controller` حتى مع SW تصغير تجريبي بسيط؛ لذلك تعتبر نتيجة offline السابقة قبل V4.1 غير مُعادة تحقّق هنا، وينبغي اختبارها على GitHub Pages/جهاز حقيقي. اختبار عزل النطاق/الكاش في `tests/run-v41.js` يمر لأنه يفحص التسجيل/النطاق/الكاش لا التحكّم بالصفحة.
+- إعادة تحقق PWA/offline: V4.1.1 أعد الاختبار في Chromium headless ونجح offline reload مع controller صحيح للنسخ/التطبيق الافتراضي؛ تبقى اختبارات التثبيت/Safari/iOS/جهاز حقيقي.
 
 ## V5.0 — White-Label Foundation (نتائج فعليّة)
 
@@ -87,6 +87,36 @@
 - البناء ينسخ `studio/` دون تعديل ويحسب `engineSha256` من `index.html`/`css`/`js`/`sw.js`/الخطوط؛ الإعدادات والأيقونات/Manifest ليست محركاً.
 - `dist/` مُولَّد وغير مُتتبَّع (`.gitignore`)؛ `python3 tools/build-white-label.py` يبنيه ويكتب `dist/white-label-manifest.json`.
 - الاختبار يستخدم مجرّدات/أسماء مشاريع تجريبية، ولا يرفع بيانات مستخدمين.
-- لم يُختبر controller/offline الحقيقي في هذه البيئة (Sw يُسجّل/يخزّن لكن controller يبقى null في headless)؛ الاختبار يفحص التسجيل/النطاق/الكاش/الأسماء لا الـoffline. يلزم إعادة اختبار PWA على GitHub Pages/جهاز حقيقي.
+- V4.1.1 أعد controller/offline في Chromium headless بعد إعادة التحميل؛ التثبيت الحقيقي/Safari/iOS/جهاز باقي.
 - Safari/iOS/تثبيت/لمس حقيقي وامتلاء قرص فعلي باقيان؛ ترحيل بيانات `/studio/` القديمة (namespace `default`) إلى namespace جديد يحتاج تصدير/استيراد أو أداة لاحقة.
 - V4.1 أعاد الاختبار بعد التغييرات: **9/9 passed** (`V41_ALL_PASS`).
+---
+
+## V4.1.1 — Hardening: isolation, offline, updates, filtered catalogs (نتائج فعليّة)
+
+التاريخ: 2026-12-18
+البيئة: Linux/kali، Chromium 150 headless via Playwright 1.55، Node 24، Python 3/Pillow.
+الخدمة: `python3 -m http.server 8765` من جذر المستودع؛ التطبيقات `dist/<slug>/studio/index.html` و`/studio/index.html`.
+الفرع: `develop/v4-local-studio` — غير مدمج/منشور.
+الأمر: `NODE_PATH=/tmp/pwtest/node_modules node tests/run-v411.js` (الاختبار يبني `dist/` أولاً).
+النتيجة: **6/6 passed** — النتائج الآلية في `tests/results/V4.1.1.json`.
+الإصدارات المرجعية بعد التغييرات: V4.1 **9/9**، White-Label **5/5**، V4.1.1 **6/6**.
+
+| # | الاختبار | النتيجة | الدليل/الإجراء |
+|---|---|---|---|
+| 1 | بناء: كتالوج/أصول/extra مفصولان ومحرك مشترك | نجح | Badran 81 سجلاً/4 أصول/extra ترخيص؛ Example 4 سجلات وأصول `__ASSET_0/1__` فقط، بلا `__ASSET_2/3__` ولا أصول institution أخرى؛ `engineSha256` واحد؛ configs `strictConfig/parentAssets` |
+| 2 | offline reload + عزل كاش/SW بين ثلاثة تطبيقات | نجح | Badran/Example/default: controller صحيح بعد reload، 81/4/81 عناصر، أسماء كاش منفصلة، عيّنة `media-studio-os-v4.1` للافتراضي |
+| 3 | فقدان/تلف ملف الإعدادات + عدم وجود snapshot | نجح | restore من snapshot per-path وبنفس namespace/مشروع؛ عند غياب snapshot يُblock قبل التخزين ولا يفتح `default` |
+| 4 | تحديث engine/build + إعادة تشغيل المتصفح | نجح | نسخة تحديث بتعديل `util.js`/tagline/SW version تعرض marker وتحافظ على المشروع؛ persistent profile يفتح بعد close ويجد المشروع |
+| 5 | تعارض namespace/cache على نفس الأصل | نجح | نسخة بنفس namespace/cache slug مختلفة تُblock برسالة تعارض قبل فتح التخزين |
+| 6 | استيراد مشروع قديم بين بنى | نجح | export من Badran ثم import إلى Example، يظهر في قائمة Example دون تقليد بيانات Badran |
+
+### ملاحظات V4.1.1
+- **offline:** نجح في Chromium headless بعد إعادة التحميل مع `controller`؛ لم يُعد ذلك إثبات PWA/تثبيت حقيقي أو Safari/iOS/جهاز. ما زال يلزم GitHub Pages/جهاز.
+- **snapshot/config:** النسخة المحفوظة في `localStorage` per-path حل استعادة/حجب،ليس تشفيراً أو حاجزاً أمنياً؛ العزل المؤسسي الحقيقي يحتاج origins مستقلة. السجل per-origin يمنع تعارض الأسماء على نفس الأصل لكنه ليس بديلاً.
+- **البناء:** الكتالوج الآن يُفلتر على مستوى الملفات (سجلات/أصول/extra) وليس مجرد إخفاء وقت التشغيل؛ `extra` مختزل إلى ترخيص الخطوط لأن runtime لا يقرأه. إذا احتجت لاحقاً `extra` لاستخدامه، وسّع قائمة السماح في `tools/build-white-label.py`.
+- **default app:** بادرة كاش `/studio/` تغيّرت إلى `media-studio-os-default-` حتى لا يحذف SW الافتراضي كاش نسخ مؤسسية على نفس الأصل؛ اسم الكاش بقي `media-studio-os-v4.1`. بيانات التخزين لم تتغير.
+- **offline assets:** أُضيف `preview.jpg` وخطوط Cairo إلى precache، و`parentAssets` للبناء لملفات `parts.json/pack/preview.jpg` في الجذر الأب. `/studio/` يعتمد مسار الكتالوج الجذري المسموح.
+- **V4.1/V5.0:** أُعيدتا 9/9 و5/5 بعد التغييرات؛ التغيير لا يطمس سلوك V4.1 ولا يستبدل namespace `default`.
+- **قيود باقية:** ترحيل بيانات `/studio/` القديمة إلى namespace جديد غير آلي (تصدير/استيراد أو أداة لاحقة)؛ امتلاء قرص فعلي محاكاة فقط؛ Safari/iOS/تثبيت/لمس/أجهزة حقيقية؛ النشر/الدمج بقرار المالك.
+- V4.2 لم يبدأ.

@@ -26,7 +26,11 @@ async function ensureNamespace() {
   if (namespaceReady) return;
   const WL = window.MediaPackWhiteLabel;
   if (WL && typeof WL.ready === 'function') await WL.ready();
-  opfsNamespace = safeNamespace(WL?.config?.storage?.namespace || 'default');
+  const requested = WL?.config?.storage?.namespace;
+  if (WL?.isBlocked?.() || !requested) {
+    throw new Error('تعذر تحديد مساحة التخزين: راجع إعدادات النشر أو استعدها.');
+  }
+  opfsNamespace = safeNamespace(requested);
   dbName = opfsNamespace === 'default' ? 'mediapack-studio' : `mediapack-studio-${opfsNamespace}`;
   namespaceReady = true;
 }
@@ -36,12 +40,11 @@ const openDB = () => new Promise((resolve, reject) => {
   req.onupgradeneeded = () => {
     const d = req.result;
     if (!d.objectStoreNames.contains(PROJECT_STORE)) d.createObjectStore(PROJECT_STORE, { keyPath: 'id' });
-    if (!d.objectStoreNames.contains(MEDIA_STORE)) d.createObjectStore(MEDIA_STORE, { keyPath: 'id' });
-    if (!d.objectStoreNames.contains(META_STORE)) d.createObjectStore(META_STORE, { keyPath: 'key' });
     if (!d.objectStoreNames.contains(MEDIA_STORE)) {
       const store = d.createObjectStore(MEDIA_STORE, { keyPath: 'id' });
       if (!store.indexNames.contains('projectId')) store.createIndex('projectId', 'projectId', { unique: false });
     }
+    if (!d.objectStoreNames.contains(META_STORE)) d.createObjectStore(META_STORE, { keyPath: 'key' });
   };
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error || new Error('IndexedDB error'));
@@ -64,9 +67,11 @@ function tx(store, modeName, fn) {
 async function initStorage() {
   if (bootPromise) return bootPromise;
   bootPromise = (async () => {
+    // A blocked deployment must never silently fall back to the default
+    // namespace or to in-memory storage with another institution's data.
+    await ensureNamespace();
     try {
       if (!('indexedDB' in window)) throw new Error('IndexedDB غير متاح');
-      await ensureNamespace();
       db = await openDB();
       mode = 'idb';
     } catch (e) {

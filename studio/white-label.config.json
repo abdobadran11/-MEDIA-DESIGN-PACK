@@ -17,9 +17,10 @@
   "storage": { "namespace": "default" },
   "serviceWorker": {
     "cacheName": "media-studio-os-v4.1",
-    "cachePrefix": "media-studio-os-",
-    "scriptVersion": "4.1"
+    "cachePrefix": "media-studio-os-default-",
+    "scriptVersion": "4.1.1-white-label"
   },
+  "strictConfig": true,
   "catalog": {},
   "rights": {
     "developer": "BADRAN TECH",

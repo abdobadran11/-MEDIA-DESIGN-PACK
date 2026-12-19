@@ -66,7 +66,7 @@ python3 -m http.server 8765
 - أبرز الإصلاحات: حفظ تاريخ التراجع عند استعادة الأصل، استرداد معرّف الوسيط الناقص، عزل كاش/SW، رفض SVG/ZIP الخطر، حماية معرف المشروع، الهويات المتعددة/المنفصلة، وتحذير/معالجة امتلاء التخزين.
 - الاختبارات: `node tests/run-v41.js` — 9/9 passed (نتائج JSON في `tests/results/V4.1.json`). البيانات الاختبارية اصطناعية.
 - التشغيل: `python3 -m http.server 8765` من الجذر ثم `http://127.0.0.1:8765/studio/index.html`.
-- قيود: فشل التخزين اختُبر بحقن عيّنة/QuotaExceeded وليس امتلاء قرص حقيقي؛ Safari/iOS/تثبيت PWA والتجارب الحقيقية باقية؛ إعادة تحقق offline في هذه البيئة غير ممكنة لأن SW لا يُسند تحكّم للصفحة (controller null) حتى مع SW تجريبي بسيط؛ يجب إعادتها على GitHub Pages/جهاز حقيقي. V4.2 لم تبدأ.
+- قيود: فشل التخزين اختُبر بحقن عيّنة/QuotaExceeded وليس امتلاء قرص حقيقي؛ Safari/iOS/تثبيت PWA والتجارب الحقيقية باقية؛ V4.1.1 أعد controller/offline في Chromium headless بنجاح، لكن التثبيت الحقيقي/Safari/iOS/جهاز يبقى باقياً. V4.2 لم تبدأ.
 - الخطوة التالية: مراجعة مركز التنسيق/المالك؛ بعد الاعتماد فقط: دمج مقصود/نشر/تحقق نشر. لا نشر تلقائي.
 ## V5.0 — White-Label Foundation (قيد المراجعة)
 
@@ -75,5 +75,19 @@ python3 -m http.server 8765
 - الاختبارات: `NODE_PATH=... node tests/run-white-label.js` — 5/5 passed (`tests/results/WHITE-LABEL.json`)، وتشمل عزل IndexedDB/OPFS/كاش/SW scope بين تطبيقين على نفس الأصل، وعزل المشاريع، وتغيير الإعداد دون تغيير `engineSha256`.
 - V4.1 أعاد الاختبار: 9/9 passed (`V41_ALL_PASS`). النسخة الافتراضية `/studio/` بقيت namespace `default`/cache v4.1 للحفاظ على بياناتها.
 - التشغيل: `python3 tools/build-white-label.py` ثم افتح `dist/<slug>/index.html` (redirect إلى `studio/`) أو انسخ `dist/<slug>/` لنطاق/مسار نشر مستقل.
-- قيود: ترحيل بيانات `/studio/` القديمة غير آلي (تصدير/استيراد أو أداة لاحقة)؛ controller/offline الحقيقي وSafari/iOS/تثبيت/لمس وامتلاء قرص فعلي غير مُختبر هنا؛ لا نشر/دمج تلقائي.
+- قيود: ترحيل بيانات `/studio/` القديمة غير آلي (تصدير/استيراد أو أداة لاحقة)؛ V4.1.1 أعد controller/offline في Chromium headless، لكن التثبيت الحقيقي/Safari/iOS/جهاز/امتلاء قرص فعلي باقي؛ لا نشر/دمج تلقائي.
 - الخطوة التالية: مراجعة مركز التنسيق/المالك؛ بعد الاعتماد فقط: دمج/نشر مقصود + تحقق PWA/نشر حقيقي. V4.2 لم تبدأ.
+
+## V4.1.1 — Hardening (مكتمل للمراجعة)
+
+- أُضيف `tests/run-v411.js` (6/6) + `tests/results/V4.1.1.json`: فحص بناء/فصل كتالوج وأصول/extra، offline لثلاثة تطبيقات مع controller، فقدان/تلف إعدادات مع snapshot وحجب بدونه، تحديث engine/build مع حفظ المشروع وإعادة تشغيل persistent profile، تعارض namespace/cache على نفس الأصل، واستيراد مشروع قديم بين بنى.
+- `studio/js/white-label.js`: snapshot per-path + `strictConfig` + registry per-origin؛ الحجب قبل `ST.initStorage` عند تعارض/فقدان بلا snapshot.
+- `studio/js/app.js`: عرض رسالة حجب صحيحة، toast عند الاستعادة، وتجنّب افتتاح `default`.
+- `studio/js/storage.js`: namespace مع حجب، وإصلاح إنشاء stores/index.
+- `studio/sw.js`: precache `preview.jpg`/Cairo، `parentAssets` للبناء، وبادرة default خاصة.
+- `tools/build-white-label.py`: بناء كتالوج مفلتر (سجلات/أصول/extra) + `catalog-manifest.json` + `strictConfig/parentAssets`.
+- `studio/js/catalog.js`: السماح بكتالوجات فرعية وقت التحميل (التحقق الكامل في V4.1).
+- الاختبارات: V4.1 9/9، White-Label 5/5، V4.1.1 6/6 بعد التغييرات.
+- التشغيل: `python3 tools/build-white-label.py` ثم `NODE_PATH=/tmp/pwtest/node_modules node tests/run-v411.js`.
+- قيود: snapshot/registry ليست حاجز أمني (localStorage) والعزل الحقيقي يحتاج origins مستقلة؛ ترحيل بيانات `/studio/` غير آلي؛ امتلاء قرص فعلي/أجهزة/Safari/iOS/تثبيت باقي؛ لا نشر/دمج.
+- الخطوة التالية: مراجعة مركز التنسيق/المالك؛ V4.2 (تحديد متعدد/تجميع/مساطر/إصدارات/لمس) لم يبدأ بعد.

@@ -12,6 +12,8 @@ share the same engine. It does not edit studio/js or studio/index.html.
 from __future__ import annotations
 
 import argparse
+import base64
+import gzip
 import hashlib
 import html
 import json
@@ -195,6 +197,111 @@ def generate_icons(out_dir: Path, cfg: dict, icon_path: Path | None) -> None:
     (out_dir / "icon.svg").write_text(svg, encoding="utf-8")
 
 
+def read_source_catalog() -> tuple[dict, list[str]]:
+    """Read the canonical catalog without copying it into every deployment."""
+    parts_path = ROOT / "parts.json"
+    if not parts_path.is_file():
+        raise SystemExit("missing parts.json")
+    parts = json.loads(parts_path.read_text(encoding="utf-8"))
+    chunks = []
+    for rel in parts:
+        path = ROOT / rel
+        if not path.is_file():
+            raise SystemExit(f"missing catalog part: {rel}")
+        chunks.append(base64.b64decode(path.read_text(encoding="utf-8").strip()))
+    try:
+        pack = json.loads(gzip.decompress(b"".join(chunks)))
+    except Exception as exc:
+        raise SystemExit(f"invalid catalog pack: {exc}") from exc
+    if not isinstance(pack.get("records"), list):
+        raise SystemExit("catalog pack has no records array")
+    return pack, parts
+
+
+def filter_catalog(cfg: dict, pack: dict) -> tuple[dict, dict]:
+    """Build a deployment-specific catalog: only selected records/assets.
+
+    The studio runtime ignores pack.extra for rendering, so the extra tree is
+    reduced to its license file. This prevents an institution's logos/frames/
+    report templates from shipping inside another deployment.
+    """
+    catalog_cfg = cfg.get("catalog") or {}
+    include = catalog_cfg.get("includeIds")
+    exclude = catalog_cfg.get("excludeIds") or []
+    source_ids = {str(r.get("id")) for r in pack["records"]}
+
+    if include is not None:
+        missing = [str(x) for x in include if str(x) not in source_ids]
+        if missing:
+            raise SystemExit(f"{cfg.get('_source', 'config')}: catalog.includeIds not found: {', '.join(missing)}")
+        selected = [r for r in pack["records"] if str(r.get("id")) in {str(x) for x in include}]
+    else:
+        selected = list(pack["records"])
+
+    excluded = {str(x) for x in exclude}
+    if excluded:
+        selected = [r for r in selected if str(r.get("id")) not in excluded]
+
+    assets = pack.get("assets") or {}
+    used_assets = set()
+    for record in selected:
+        for field in ("svg", "png", "pdf"):
+            text = record.get(field) or ""
+            if not isinstance(text, str):
+                continue
+            for key in assets:
+                if key in text:
+                    used_assets.add(key)
+
+    filtered_extra = {}
+    extra = pack.get("extra") or {}
+    if isinstance(extra, dict):
+        if "الخطوط/LICENSE.txt" in extra:
+            filtered_extra["الخطوط/LICENSE.txt"] = extra["الخطوط/LICENSE.txt"]
+
+    filtered = {
+        "records": selected,
+        "assets": {k: assets[k] for k in sorted(used_assets)},
+        "fontCSS": pack.get("fontCSS", ""),
+        "extra": filtered_extra,
+    }
+    manifest = {
+        "includeIds": None if include is None else [str(x) for x in include],
+        "excludeIds": [str(x) for x in exclude],
+        "recordCount": len(selected),
+        "recordIds": [str(r.get("id")) for r in selected],
+        "assetKeys": sorted(used_assets),
+        "extraKeys": sorted(filtered_extra),
+    }
+    return filtered, manifest
+
+
+def write_catalog_pack(out_root: Path, pack: dict, part_count: int = 37) -> None:
+    """Re-encode the filtered catalog as the same parts.json format."""
+    raw = gzip.compress(
+        json.dumps(pack, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
+        compresslevel=9,
+    )
+    encoded = base64.b64encode(raw).decode("ascii")
+    pack_dir = out_root / "pack"
+    if pack_dir.exists():
+        shutil.rmtree(pack_dir)
+    pack_dir.mkdir(parents=True)
+    if len(encoded) <= part_count:
+        chunks = [encoded] + [""] * (part_count - 1)
+    else:
+        size = max(1, (len(encoded) + part_count - 1) // part_count)
+        chunks = [encoded[i:i + size] for i in range(0, len(encoded), size)]
+        while len(chunks) < part_count:
+            chunks.append("")
+    (out_root / "parts.json").write_text(
+        json.dumps([f"pack/part-{i:03d}.txt" for i in range(part_count)], ensure_ascii=False, indent=1) + "\n",
+        encoding="utf-8",
+    )
+    for i, chunk in enumerate(chunks[:part_count]):
+        (pack_dir / f"part-{i:03d}.txt").write_text(chunk, encoding="ascii")
+
+
 def build_instance(cfg: dict, dist: Path, engine_hash: str) -> dict:
     slug = cfg["slug"]
     out = dist / slug
@@ -203,20 +310,30 @@ def build_instance(cfg: dict, dist: Path, engine_hash: str) -> dict:
     (out / "studio").mkdir(parents=True)
     shutil.copytree(STUDIO, out / "studio", dirs_exist_ok=True)
 
-    for rel in ("parts.json", "preview.jpg"):
-        src = ROOT / rel
-        if src.is_file():
-            shutil.copy2(src, out / rel)
-    pack_src = ROOT / "pack"
-    if pack_src.is_dir():
-        shutil.copytree(pack_src, out / "pack", dirs_exist_ok=True)
-
     if ASSETS_SRC.is_dir():
         shutil.copytree(ASSETS_SRC, out / "studio" / "assets", dirs_exist_ok=True)
+
+    if (ROOT / "preview.jpg").is_file():
+        shutil.copy2(ROOT / "preview.jpg", out / "preview.jpg")
+
+    # Build a deployment-specific catalog instead of shipping the full pack to
+    # every institution: selected records, only assets they reference, and no
+    # institution-specific extra tree (the runtime does not use it).
+    source_pack, _ = read_source_catalog()
+    filtered_pack, catalog_manifest = filter_catalog(cfg, source_pack)
+    write_catalog_pack(out, filtered_pack)
+    (out / "catalog-manifest.json").write_text(
+        json.dumps(catalog_manifest, ensure_ascii=False, indent=1) + "\n",
+        encoding="utf-8",
+    )
 
     config = json.loads(json.dumps(cfg, ensure_ascii=False))
     # Remove build helper key before writing runtime settings.
     config.pop("_source", None)
+    config["strictConfig"] = True
+    # Built deployments live under /<slug>/ and fetch the catalog one level up.
+    # Allow that parent prefix only for builds, never for the default /studio app.
+    config.setdefault("serviceWorker", {})["parentAssets"] = True
 
     # Stable build id: engine + all settings except the SW query version.
     settings = json.loads(json.dumps(config, ensure_ascii=False, sort_keys=True))
@@ -311,6 +428,7 @@ Engine rights: BADRAN TECH. Institution branding/content rights remain with thei
         "cacheName": config["serviceWorker"]["cacheName"],
         "cachePrefix": config["serviceWorker"]["cachePrefix"],
         "templates": ((config.get("catalog") or {}).get("includeIds") or "all"),
+        "catalog": catalog_manifest,
         "manifest": "studio/manifest.webmanifest",
         "config": "studio/white-label.config.json"
     }
