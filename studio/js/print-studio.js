@@ -8,6 +8,22 @@
   const $ = (id) => document.getElementById(id);
 
   const today = () => new Date().toISOString().slice(0, 10);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const normalize = (d = {}) => ({
+    size: d.size === "landscape" ? "landscape" : "portrait",
+    margins: Math.max(5, Math.min(40, Number(d.margins) || 15)),
+    economical: d.economical !== false,
+    org: String(d.org ?? "").slice(0, 200),
+    title: String(d.title ?? "").slice(0, 200),
+    ref: String(d.ref ?? "").slice(0, 100),
+    date: String(d.date ?? "").slice(0, 100),
+    body: String(d.body ?? "").slice(0, 20000),
+    sign: String(d.sign ?? "").slice(0, 200),
+    sign2: String(d.sign2 ?? "").slice(0, 200),
+    rows: Math.max(0, Math.min(40, Number(d.rows) || 0)),
+    cols: Math.max(0, Math.min(12, Number(d.cols) || 0))
+  });
 
   const defaults = () => ({
     size: "portrait",
@@ -50,7 +66,7 @@
       table = `<table class="doc-table"><thead><tr>${heads}</tr></thead><tbody>${body}</tbody></table>`;
     }
     return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>${U.safeFilename(doc.title, "مستند")}</title>
+<title>${esc(U.safeFilename(doc.title, "مستند"))}</title>
 <base href="${location.href}">
 <style>
 @font-face{font-family:'Cairo';src:url('fonts/Cairo-400.ttf') format('truetype');font-weight:400;font-display:block}
@@ -75,16 +91,16 @@ html,body{margin:0;padding:0;background:#fff;color:${ink};font-family:Cairo,"Not
 <body><div class="sheet">
   <div class="doc-head">
     <div>
-      <div class="doc-org">${U.escapeHtml ? U.escapeHtml(doc.org) : String(doc.org).replace(/&/g,"&amp;").replace(/</g,"&lt;")}</div>
-      <div class="doc-title">${String(doc.title).replace(/&/g,"&amp;").replace(/</g,"&lt;")}</div>
-      <div class="doc-meta">المرجع: ${String(doc.ref || "—").replace(/</g,"&lt;")} · التاريخ: ${String(doc.date || "—")}</div>
+      <div class="doc-org">${esc(doc.org)}</div>
+      <div class="doc-title">${esc(doc.title)}</div>
+      <div class="doc-meta">المرجع: ${esc(doc.ref || "—")} · التاريخ: ${esc(doc.date || "—")}</div>
     </div>
   </div>
-  <div class="doc-body">${String(doc.body || "").replace(/&/g,"&amp;").replace(/</g,"&lt;")}</div>
+  <div class="doc-body">${esc(doc.body)}</div>
   ${table}
   <div class="doc-sign">
-    <div class="line">${String(doc.sign || "الاسم والتوقيع").replace(/</g,"&lt;")}</div>
-    <div class="line">${String(doc.sign2 || "الصفة").replace(/</g,"&lt;")}</div>
+    <div class="line">${esc(doc.sign || "الاسم والتوقيع")}</div>
+    <div class="line">${esc(doc.sign2 || "الصفة")}</div>
   </div>
   <div class="doc-foot">مستند إداري · أُنتج من استوديو MEDIAPACK · الخطة ${econ ? "اقتصادية (أبيض/أقل حبر)" : "واضحة"}</div>
 </div></body></html>`;
@@ -132,6 +148,7 @@ html,body{margin:0;padding:0;background:#fff;color:${ink};font-family:Cairo,"Not
       rows: Number($("docRows").value),
       cols: Number($("docCols").value)
     };
+    doc = normalize(doc);
     render();
   }
 
@@ -161,7 +178,7 @@ html,body{margin:0;padding:0;background:#fff;color:${ink};font-family:Cairo,"Not
   async function init() {
     const saved = await ST.loadMeta("mediapack.printDoc").catch(() => null);
     if (saved && typeof saved === "object") {
-      doc = { ...defaults(), ...saved };
+      doc = normalize({ ...defaults(), ...saved });
       $("printSize").value = doc.size;
       $("printMargins").value = doc.margins;
       $("printEconomical").checked = doc.economical;

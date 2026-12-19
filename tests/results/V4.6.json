@@ -1,0 +1,26 @@
+{
+  "results": [
+    {
+      "name": "print document HTML is escaped in title/body/org",
+      "status": "pass",
+      "ms": 3029
+    },
+    {
+      "name": "paper/margin/table inputs are clamped",
+      "status": "pass",
+      "ms": 2957
+    },
+    {
+      "name": "print document persists locally and reloads",
+      "status": "pass",
+      "ms": 4782
+    },
+    {
+      "name": "print modal opens, uses current document, and closes",
+      "status": "pass",
+      "ms": 2843
+    }
+  ],
+  "passed": 4,
+  "failed": 0
+}
