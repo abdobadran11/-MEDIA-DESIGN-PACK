@@ -459,6 +459,10 @@ def main() -> int:
     (dist / "white-label-manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    registry = {"schemaVersion": 1, "engineSha256": engine_hash, "builds": builds}
+    (ROOT / "white-label" / "registry.json").write_text(
+        json.dumps(registry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
     print(f"built {len(builds)} white-label deployment(s) into {dist}")
     for build in builds:

@@ -57,3 +57,9 @@ NODE_PATH=/tmp/pwtest/node_modules node tests/run-v411.js
 - المحرك وتطويره © BADRAN TECH، جميع الحقوق محفوظة. النسخة المهيّأة لا تنطوي على نقل ملكية المحرك أو ترخيصه.
 - إعدادات المؤسسة/الشعار/المحتوى تخص صاحبها أو تُرخَّص بالاتفاق. احتفظ بـ`WHITE-LABEL-NOTICE.txt` في كل نسخة.
 - راجع `RIGHTS.md` وملفات الحقوق/التراخيص القائمة قبل أي نشر تجاري. هذه الوثيقة توضح البنية/الإسناد لا تُنشئ ترخيصاً قانونياً.
+
+## التحقق/السجل
+
+- `python3 tools/validate-white-label.py --dist dist` يفحص كل instance والأصول وتكرارات namespace/cache، ويتحقق من `dist/white-label-manifest.json`.
+- البناء يكتب `white-label/registry.json` بيانات slug/buildId/namespace/engine sha للمراجعة.
+- CI: خطوة `Validate white-label instances/build` قبل تشغيل الاختبارات.

@@ -3,32 +3,32 @@
     {
       "name": "theme toggles, persists, and follows the chosen mode",
       "status": "pass",
-      "ms": 3593
+      "ms": 3515
     },
     {
       "name": "shortcuts and diagnostics dialogs open and close",
       "status": "pass",
-      "ms": 2408
+      "ms": 1790
     },
     {
       "name": "canvas context menu duplicates a selected element",
       "status": "pass",
-      "ms": 6744
+      "ms": 6807
     },
     {
       "name": "responsive layout avoids horizontal overflow on a phone viewport",
       "status": "pass",
-      "ms": 1711
+      "ms": 1552
     },
     {
       "name": "reduced motion and Cairo/RTL design tokens are active",
       "status": "pass",
-      "ms": 2284
+      "ms": 2123
     },
     {
       "name": "dark theme changes key surfaces and keeps readable contrast",
       "status": "pass",
-      "ms": 2559
+      "ms": 2259
     }
   ],
   "passed": 6,

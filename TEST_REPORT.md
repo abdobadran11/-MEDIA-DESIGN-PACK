@@ -281,3 +281,23 @@
 - النسخة تنقل الإصدارات لكن لا تُنشئ سجل «نسخة» داخل المشروع الأصل.
 - Chromium headless فقط؛ إدارة مشاريع على أجهزة/تخزين محدود يلزم فحص.
 - V4.8 (White-Label) لم يبدأ.
+
+---
+
+## V4.8 — White-Label management/validation (5/5)
+
+التاريخ: 2026-12-19
+الاختبار: `NODE_PATH=tests/node_modules node tests/run-v48.js`
+النتيجة: **5/5 passed** — `tests/results/V4.8.json`.
+
+### ما تم تنفيذه
+- **تحقق من الإعدادات:** `tools/validate-white-label.py` يفحص slug/namespace/cachePrefix/cacheName/ألوان/أصول/حقوق/الكترالوج، ويمنع التكرار أو الأصول المفقودة.
+- **سجل البناء:** البناء يكتب `white-label/registry.json` متسقاً مع `dist/white-label-manifest.json` (slug/buildId/namespace/engine sha).
+- **اختبار رفض الإعدادات:** نسخة بnamespace مكرر وprefix مكرر وأصالة مفقودة تُرفض بخطأ صريح.
+- **عزل البناء:** manifest يضيف نشرين بnamespace/cache/prefix/buildId مختلفين وengine sha واحد، مع كتالوج 81/4.
+- **CI:** خطوة validate بعد البناء + `test:v48`.
+
+### القيود
+- V4.8 لا يُنشئ واجهة إدارة متصفح كاملة؛ الإدارة حالياً CLI/registry/ manifest.
+- النشر الإنتاجي/دمج main مسؤول مركز التنسيق/المالك؛ لم يُنشر.
+- V4.9 (Professional features) لم يبدأ.

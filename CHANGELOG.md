@@ -170,3 +170,14 @@
 ### ملاحظة
 - المجلدات/الوسوم باقي؛ النسخ تنقل الإصدارات بدون سجل نسخ داخل الأصل.
 - V4.8 (White-Label) لم يبدأ.
+
+## [Unreleased] — V4.8 — White-Label validation/registry
+
+### أضيف
+- `tools/validate-white-label.py`: تحقق من slug/namespace/cache/cachePrefix/assets/حقوق وتكرارات.
+- البناء يكتب `white-label/registry.json` متسقاً مع `dist/white-label-manifest.json`.
+- `tests/run-v48.js` 5/5 و`test:v48` في CI + خطوة validate بعد البناء.
+
+### ملاحظة
+- لا واجهة إدارة White-Label متصفح كاملة؛ الإدارة CLI/registry/manifest.
+- V4.9 (Professional features) لم يبدأ.

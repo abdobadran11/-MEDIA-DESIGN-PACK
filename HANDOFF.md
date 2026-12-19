@@ -157,4 +157,10 @@ python3 -m http.server 8765
 - بحث/فلتر/ترتيب مشاريع وأزرار نسخ/تسمية في واجهة التخزين.
 - `tests/run-v47.js` 5/5 و`test:v47` في CI.
 - القيود: المجلدات/الوسوم باقي؛ النسخ تنقل الإصدارات بدون سجل نسخ داخل الأصل.
-- V4.8 (White-Label) لم يبدأ.
+
+## V4.8 — White-Label validation/registry (مكتمل 5/5)
+- أضيف `tools/validate-white-label.py` لفحص الإعدادات والبناء (namespace/cache/prefix/assets).
+- البناء يكتب `white-label/registry.json` متسقاً مع `dist/white-label-manifest.json`.
+- `tests/run-v48.js` 5/5 و`test:v48` في CI؛ خطوة validate بعد البناء.
+- القيود: لا واجهة إدارة متصفح كاملة؛ النشر/دمج main مسؤول مركز التنسيق/المالك.
+- V4.9 (Professional features) لم يبدأ.
