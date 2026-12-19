@@ -15,7 +15,8 @@
     "test:v45": "node run-v45.js",
     "test:v46": "node run-v46.js",
     "test:v47": "node run-v47.js",
-    "test:v48": "node run-v48.js"
+    "test:v48": "node run-v48.js",
+    "test:v49": "node run-v49.js"
   },
   "devDependencies": {
     "playwright": "^1.55.0"

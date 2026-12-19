@@ -3,27 +3,27 @@
     {
       "name": "OPFS media survives a full page reload",
       "status": "pass",
-      "ms": 2939
+      "ms": 3445
     },
     {
       "name": "version history persists per project and is isolated",
       "status": "pass",
-      "ms": 6546
+      "ms": 6606
     },
     {
       "name": "missing institutional settings block storage instead of opening default",
       "status": "pass",
-      "ms": 2795
+      "ms": 2831
     },
     {
       "name": "settings snapshot restores the same institutional namespace",
       "status": "pass",
-      "ms": 2930
+      "ms": 3022
     },
     {
       "name": "service-worker purge prefixes are isolated per deployment",
       "status": "pass",
-      "ms": 3
+      "ms": 1
     }
   ],
   "passed": 5,

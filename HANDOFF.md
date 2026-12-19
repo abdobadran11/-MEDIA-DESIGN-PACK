@@ -163,4 +163,6 @@ python3 -m http.server 8765
 - البناء يكتب `white-label/registry.json` متسقاً مع `dist/white-label-manifest.json`.
 - `tests/run-v48.js` 5/5 و`test:v48` في CI؛ خطوة validate بعد البناء.
 - القيود: لا واجهة إدارة متصفح كاملة؛ النشر/دمج main مسؤول مركز التنسيق/المالك.
-- V4.9 (Professional features) لم يبدأ.
+- V4.9 (Professional batch export) مكتمل 4/4: `exportProjectsBatch` مع ZIP/manifest/تضمين وسائط، وإصلاح `enterProject`/اختصارات المحرر.
+- `tests/run-v49.js` 4/4 و`test:v49` في CI.
+- القيود: SVG فقط/اختيار جزئي برمجي؛ V5.0 لم يبدأ.

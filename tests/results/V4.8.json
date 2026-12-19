@@ -3,12 +3,12 @@
     {
       "name": "validator accepts all shipped instances and build manifest",
       "status": "pass",
-      "ms": 71
+      "ms": 78
     },
     {
       "name": "invalid instance duplicate namespace/prefix and missing asset is rejected",
       "status": "pass",
-      "ms": 66
+      "ms": 73
     },
     {
       "name": "build manifest has two isolated builds with distinct namespaces/prefixes",
@@ -23,7 +23,7 @@
     {
       "name": "deployment runtime is reachable and serves the private engine",
       "status": "pass",
-      "ms": 1429
+      "ms": 1565
     }
   ],
   "passed": 5,

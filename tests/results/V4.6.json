@@ -3,22 +3,22 @@
     {
       "name": "print document HTML is escaped in title/body/org",
       "status": "pass",
-      "ms": 3019
+      "ms": 2814
     },
     {
       "name": "paper/margin/table inputs are clamped",
       "status": "pass",
-      "ms": 3041
+      "ms": 2669
     },
     {
       "name": "print document persists locally and reloads",
       "status": "pass",
-      "ms": 4810
+      "ms": 5089
     },
     {
       "name": "print modal opens, uses current document, and closes",
       "status": "pass",
-      "ms": 2972
+      "ms": 3016
     }
   ],
   "passed": 4,

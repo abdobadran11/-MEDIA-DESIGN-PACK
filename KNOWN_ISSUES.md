@@ -105,4 +105,5 @@
 
 ## V4.8 — حدود مضافة
 - لا واجهة إدارة White-Label متصفح كاملة؛ الإدارة CLI/registry/manifest.
-- V4.9 (Professional features) لم يبدأ.
+- V4.9 (Professional batch export) مكتمل 4/4.
+- القيود: SVG فقط/اختيار جزئي برمجي؛ V5.0 لم يبدأ.

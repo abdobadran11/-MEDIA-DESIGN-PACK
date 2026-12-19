@@ -239,7 +239,9 @@ function openTemplate(i, keepDraft = false) {
   current = i;
   const x = data[i];
   $("tab-catalog").classList.add("hide");
-  $("tab-editor").classList.add("open");
+  $("tab-editor").classList.add("active", "open");
+  $("tab-catalog").classList.remove("active");
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === "editor"));
   $("name").textContent = info(x).title;
   $("dimensions").textContent = x.size;
   $("preview").innerHTML = source(x);
@@ -1246,11 +1248,8 @@ $("loadDraft").onclick = () => {
   }
 };
 document.addEventListener("keydown", (e) => {
-  if (
-    !$("tab-editor").classList.contains("open") ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
-  )
-    return;
+  const editorVisible = $("tab-editor").classList.contains("active") || $("tab-editor").classList.contains("open");
+  if (!editorVisible || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
   if (e.key === "Escape") select(null);
   if (e.key === "Delete") deleteSelected();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
@@ -1394,6 +1393,69 @@ function scheduleSave() {
   saveTimer = setTimeout(() => saveProject({ silent: true }), 1200);
 }
 
+function safeBatchName(name, id) {
+  const base = String(name || id || "design").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim().slice(0, 120);
+  return base || String(id || "design");
+}
+
+async function exportProjectsBatch(ids, options = {}) {
+  const list = Array.isArray(ids) && ids.length ? ids : (await ST.listProjects()).map((p) => p.id);
+  if (!list.length) throw new Error("لا توجد مشاريع لتصديرها.");
+  if (list.length > 100) throw new Error("عدد المشاريع كبير جداً (الحد 100).");
+  const entries = [];
+  const manifest = {
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    count: 0,
+    projects: []
+  };
+  for (const id of list) {
+    const p = await ST.loadProjectAssets(id);
+    if (!p) continue;
+    const oldSvg = svg;
+    const oldProject = project;
+    const oldMedia = mediaMap;
+    const urls = [];
+    try {
+      project = p;
+      mediaMap = new Map((p.media || []).filter((m) => m.blob).map((m) => {
+        const url = URL.createObjectURL(m.blob);
+        urls.push(url);
+        return [m.id, url];
+      }));
+      const host = document.createElement("div");
+      host.innerHTML = p.svg || "";
+      svg = host.querySelector("svg");
+      if (!svg) continue;
+      const x = await exportSVG({});
+      const path = `projects/${safeBatchName(p.name, p.id)}.svg`;
+      entries.push({ path, data: x.xml });
+      manifest.projects.push({
+        id: p.id,
+        name: p.name || p.id,
+        templateId: p.templateId || null,
+        width: p.width,
+        height: p.height,
+        bytes: x.xml.length
+      });
+    } finally {
+      mediaMap = oldMedia;
+      svg = oldSvg;
+      project = oldProject;
+      for (const url of urls) URL.revokeObjectURL(url);
+    }
+  }
+  if (!entries.length) throw new Error("لا توجد وسائط صالحة للتصدير.");
+  manifest.count = entries.length;
+  entries.push({ path: "manifest.json", data: JSON.stringify(manifest, null, 2) });
+  const blob = await window.MediaPackZip.createZip(entries);
+  if (options.download !== false) {
+    download(new Blob([blob], { type: "application/zip" }), `mediapack-batch-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.zip`);
+    status(`تم تصدير ${entries.length} مشروعاً في ملف ZIP.`);
+  }
+  return { count: manifest.count, manifest, entries: entries.map((e) => e.path), zip: blob };
+}
+
 async function saveProject(options = {}) {
   if (!project) return null;
   project.svg = cleanSvg();
@@ -1506,7 +1568,9 @@ async function enterProject(p, options = {}) {
   baseWidth = p.width;
   baseHeight = p.height;
   $("tab-catalog").classList.add("hide");
-  $("tab-editor").classList.add("open");
+  $("tab-editor").classList.add("active", "open");
+  $("tab-catalog").classList.remove("active");
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === "editor"));
   $("name").value = p.name || "مشروع";
   $("dimensions").textContent = p.width + " × " + p.height + (p.print ? " · طباعة" : "");
   $("saveStatus").textContent = "جاهز للعمل";
@@ -1800,6 +1864,15 @@ function init(catalog) {
   $("saveProject")?.addEventListener("click", () => saveProject());
   $("exportFull")?.addEventListener("click", () => exportMediapackProject(true));
   $("exportLight")?.addEventListener("click", () => exportMediapackProject(false));
+  $("batchExport")?.addEventListener("click", async () => {
+    if (!confirm("تصدير جميع المشاريع المحفوظة إلى ملف ZIP (SVG)؟")) return;
+    try {
+      const r = await exportProjectsBatch();
+      toast(`تم تصدير ${r.count} مشروعاً إلى ZIP.`, "ok");
+    } catch (e) {
+      toast("تعذر تصدير الدفعة: " + e.message, "danger");
+    }
+  });
   $("openProject")?.addEventListener("click", () => window.MediaPackApp?.openProjectPicker());
   $("importProject")?.addEventListener("click", () => $("importFile")?.click());
   $("relinkBtn")?.addEventListener("click", () => {
@@ -1837,7 +1910,8 @@ function init(catalog) {
     buildPrintHtml,
     openPrintPreview,
     getProject: () => project,
-    getMediaMap: () => mediaMap
+    getMediaMap: () => mediaMap,
+    exportProjectsBatch
   };
 }
 window.MediaPackEditor = {
@@ -1849,6 +1923,7 @@ window.MediaPackEditor = {
   exportMediapackProject,
   buildPrintHtml,
   openPrintPreview,
+  exportProjectsBatch,
   getProject: () => project,
   getMediaMap: () => mediaMap
 };

@@ -95,3 +95,9 @@
 - **القرار:** أضيف `tools/validate-white-label.py` و`white-label/registry.json` وتحقق CI قبل الاختبارات.
 - **السبب:** منع نشر بناء مكرر namespace/cache أو أصول مفقودة، وإثبات عزل deployments مع engine sha واحد.
 - **الحدود:** لا واجهة إدارة متصفح كاملة؛ النشر/دمج main مسؤول مركز التنسيق/المالك.
+
+## 20. V4.9 — Professional batch export
+- **القرار:** تصدير دفعة ZIP/SVG عبر `exportProjectsBatch` مع manifest وتضمين وسائط، وحدود 100 مشاريع.
+- **السبب:** تجربة نهاية إلى نهاية للمشاريع المحفوظة دون قلب المحرر أو تعديل الأصول على القرص.
+- **الإصلاح:** `enterProject` يضيف `active`/`open` وشريط المفاتيح يقبل الاثنين لإعادة Undo/Redo/Group/Delete.
+- **الحدود:** SVG فقط واختيار جزئي برمجي؛ V5.0 لم يبدأ.

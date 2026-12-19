@@ -181,3 +181,15 @@
 ### ملاحظة
 - لا واجهة إدارة White-Label متصفح كاملة؛ الإدارة CLI/registry/manifest.
 - V4.9 (Professional features) لم يبدأ.
+
+## [Unreleased] — V4.9 — Professional batch export
+
+### أضيف
+- `exportProjectsBatch(ids, {download})`: ZIP/SVG مع manifest وتضمين وسائط، حد 100 مشاريع، رفض ملفات/مشاريع غير صالحة.
+- زر `#batchExport` في شريط المحرر وتسجيل `MediaPackEditor.exportProjectsBatch`.
+- إصلاح `enterProject` لاستخدام `active`/`open` وتكامل شريط المفاتيح (Undo/Redo/Group/Delete).
+- `tests/run-v49.js` 4/4 و`test:v49` في CI.
+
+### ملاحظة
+- التصدير الدفعة SVG فقط واختيار جزئي عبر البرمجة في هذه المرحلة.
+- V5.0 لم يبدأ.

@@ -154,4 +154,5 @@ V4.2 (محرر التفاعل: تحديد متعدد/تجميع/مساطر/إص�
 - PDF عبر طباعة المتصفح؛ قوالب جاهزة/سحب وإفلات باقي.
 - V4.7 (المشاريع/النسخ) مكتمل 5/5: نسخ/تسمية/بحث/فلتر/ترتيب، وإصلاح تصادم `saveProject`.
 - V4.8 (White-Label) مكتمل 5/5: تحقق/registry/manifest وعزل namespaces/cache، مع `tools/validate-white-label.py` و`test:v48`.
-- واجهة إدارة متصفح كاملة للـWhite-Label باقي؛ V4.9 (Professional features) لم يبدأ.
+- V4.9 (Professional batch export) مكتمل 4/4: ZIP/SVG مع manifest وتضمين وسائط، وإصلاح `enterProject`/اختصارات المحرر، مع `tests/run-v49.js` و`test:v49`.
+- التصدير الدفعة SVG فقط/اختيار جزئي باقي؛ V5.0 لم يبدأ.
