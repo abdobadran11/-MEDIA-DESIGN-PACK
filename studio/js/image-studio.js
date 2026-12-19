@@ -8,6 +8,9 @@
   const $ = (id) => document.getElementById(id);
 
   const images = [];
+  const MAX_FILES = 200;
+  const MAX_DIM = 12000;
+  const MAX_PIXELS = 120000000;
   let currentId = null;
   let undoStack = [];
   let cropMode = false;
@@ -127,9 +130,9 @@
   function compose(img, work) {
     const fr = img.frame;
     const pad = fr ? Number(fr.padding || 0) + Number(fr.width || 0) : 0;
-    const padB = fr ? Number(fr.paddingBottom || 0) + Number(fr.width || 0) : 0;
+    const padB = fr ? Number(fr.paddingBottom || fr.padding || 0) + Number(fr.width || 0) : 0;
     const W = Math.max(1, work.width + pad * 2);
-    const H = Math.max(1, work.height + pad * 2 + padB);
+    const H = Math.max(1, work.height + pad + padB);
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
@@ -185,7 +188,7 @@
     const ctx = canvas.getContext("2d");
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(composed, 0, 0, W, H);
-    return { canvas, work, composed, W, H, scale, pad: img.frame ? Number(img.frame.padding || 0) + Number(img.frame.width || 0) : 0, padB: img.frame ? Number(img.frame.paddingBottom || 0) + Number(img.frame.width || 0) : 0 };
+    return { canvas, work, composed, W, H, scale, pad: img.frame ? Number(img.frame.padding || 0) + Number(img.frame.width || 0) : 0, padB: img.frame ? Number(img.frame.paddingBottom || img.frame.padding || 0) + Number(img.frame.width || 0) : 0 };
   }
 
   function renderCurrent() {
@@ -256,13 +259,21 @@
   }
 
   async function loadFiles(fileList) {
-    const files = Array.from(fileList || []).filter((f) => f.type && f.type.startsWith("image/"));
-    if (!files.length) return;
-    pushUndo();
-    for (const f of files) {
+    const all = Array.from(fileList || []).filter((f) => f.type && f.type.startsWith("image/"));
+    if (!all.length) return U.toast("لا توجد صور صالحة.", "warn");
+    if (images.length + all.length > MAX_FILES) {
+      return U.toast(`عدد الصور يتجاوز الحد (${MAX_FILES}). أزل صوراً أولاً.`, "warn");
+    }
+    const accepted = [];
+    let rejected = 0;
+    for (const f of all) {
       try {
         const bmp = await U.decodeImage(f);
-        images.push({
+        if (bmp.width > MAX_DIM || bmp.height > MAX_DIM || bmp.width * bmp.height > MAX_PIXELS) {
+          rejected++;
+          continue;
+        }
+        accepted.push({
           id: U.uid("img"),
           file: f,
           blob: f,
@@ -278,10 +289,14 @@
           resizeH: 0,
           layout: null
         });
-      } catch (e) {
-        U.toast("تعذر قراءة صورة: " + e.message, "warn");
+      } catch (_) {
+        rejected++;
       }
     }
+    if (!accepted.length) return U.toast("تعذر قراءة أي صورة.", "warn");
+    pushUndo();
+    for (const img of accepted) images.push(img);
+    if (rejected) U.toast(`تم تجاهل ${rejected} ملف/ملفات غير صالحة أو كبيرة.`, "warn");
     currentId = images[images.length - 1].id;
     renderList();
     renderCurrent();
@@ -507,17 +522,61 @@
     return renderCanvas(img, maxDim).canvas;
   }
 
-  async function exportCurrent() {
-    const img = current();
-    if (!img) return U.toast("أضف صورة أولاً.", "warn");
-    const format = $("imgFormat").value;
-    const quality = Number($("imgQuality").value);
-    const maxDim = Number($("imgMaxDim").value) || 2400;
+  async function buildExport(img, opts = {}) {
+    if (!img) throw new Error("لا توجد صورة.");
+    const format = opts.format || $("imgFormat").value;
+    const quality = opts.quality ?? Number($("imgQuality").value);
+    const maxDim = opts.maxDim ?? (Number($("imgMaxDim").value) || 2400);
     const c = renderCanvas(img, maxDim).canvas;
     const blob = await U.canvasBlob(c, format, quality);
     const ext = format === "image/jpeg" ? "jpg" : format === "image/webp" ? "webp" : "png";
-    U.download(blob, img.name.replace(/\.[^.]+$/, "") + `_${c.width}x${c.height}.${ext}`);
+    const base = String(img.name || "image").replace(/\.[^.]+$/, "");
+    return { blob, width: c.width, height: c.height, ext, name: `${base}_${c.width}x${c.height}.${ext}` };
+  }
+
+  async function exportCurrent() {
+    const img = current();
+    if (!img) return U.toast("أضف صورة أولاً.", "warn");
+    const out = await buildExport(img);
+    U.download(out.blob, out.name);
     U.toast("تم تنزيل الصورة.", "ok");
+  }
+
+  async function buildBatch(opts = {}) {
+    const applyAll = opts.applyAll ?? $("batchApply").checked;
+    const format = opts.format || $("imgFormat").value;
+    const quality = opts.quality ?? Number($("imgQuality").value);
+    const maxDim = opts.maxDim ?? (Number($("imgMaxDim").value) || 2400);
+    const base = opts.base || current();
+    const entries = [];
+    let n = 0;
+    for (const img of images) {
+      const work = {
+        ...img,
+        crop: { ...img.crop },
+        rotation: img.rotation,
+        flipH: img.flipH,
+        flipV: img.flipV,
+        resizeW: img.resizeW,
+        resizeH: img.resizeH
+      };
+      if (applyAll && base) {
+        work.crop = { ...base.crop };
+        work.rotation = base.rotation;
+        work.flipH = base.flipH;
+        work.flipV = base.flipV;
+        work.resizeW = base.resizeW;
+        work.resizeH = base.resizeH;
+        work.frame = base.frame ? { ...base.frame } : null;
+        work.watermark = base.watermark ? { ...base.watermark } : null;
+      }
+      const c = renderCanvas(work, maxDim).canvas;
+      const blob = await U.canvasBlob(c, format, quality);
+      const ext = format === "image/jpeg" ? "jpg" : format === "image/webp" ? "webp" : "png";
+      n++;
+      entries.push({ path: `image_${String(n).padStart(3, "0")}_${c.width}x${c.height}.${ext}`, data: blob, width: c.width, height: c.height, ext });
+    }
+    return entries;
   }
 
   async function batchRun() {
@@ -527,20 +586,7 @@
     const format = $("imgFormat").value;
     const quality = Number($("imgQuality").value);
     const maxDim = Number($("imgMaxDim").value) || 2400;
-    const entries = [];
-    let n = 0;
-    for (const img of images) {
-      const work = { ...img, crop: { ...img.crop }, rotation: img.rotation, flipH: img.flipH, flipV: img.flipV, resizeW: img.resizeW, resizeH: img.resizeH };
-      if (applyAll && base) {
-        work.frame = base.frame ? { ...base.frame } : null;
-        work.watermark = base.watermark ? { ...base.watermark } : null;
-      }
-      const c = renderCanvas(work, maxDim).canvas;
-      const blob = await U.canvasBlob(c, format, quality);
-      const ext = format === "image/jpeg" ? "jpg" : format === "image/webp" ? "webp" : "png";
-      n++;
-      entries.push({ path: `image_${String(n).padStart(3, "0")}_${c.width}x${c.height}.${ext}`, data: blob });
-    }
+    const entries = await buildBatch({ applyAll, format, quality, maxDim });
     const zip = await ZIP.createZip(entries);
     U.download(zip, `صور_معالجة_${images.length}.zip`);
     U.toast(`تمت معالجة ${images.length} صورة وتصديرها كـ ZIP.`, "ok");
@@ -553,8 +599,8 @@
     const gap = 24;
     const pad = 24;
     const rendered = images.map((img) => renderToCanvas(img, 1200));
-    const tw = rendered[0].width;
-    const th = rendered[0].height;
+    const tw = Math.max(...rendered.map((c) => c.width));
+    const th = Math.max(...rendered.map((c) => c.height));
     const W = pad * 2 + cols * tw + (cols - 1) * gap;
     const H = pad * 2 + rows * th + (rows - 1) * gap;
     const canvas = document.createElement("canvas");
@@ -564,8 +610,8 @@
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, W, H);
     rendered.forEach((c, i) => {
-      const x = pad + (i % cols) * (tw + gap);
-      const y = pad + Math.floor(i / cols) * (th + gap);
+      const x = pad + (i % cols) * (tw + gap) + (tw - c.width) / 2;
+      const y = pad + Math.floor(i / cols) * (th + gap) + (th - c.height) / 2;
       ctx.drawImage(c, x, y);
     });
     const blob = new Promise((res) => canvas.toBlob(res, "image/png"));
@@ -613,5 +659,5 @@
     renderCurrent();
   }
 
-  window.MediaPackImage = { init, images, getCurrent: current };
+  window.MediaPackImage = { init, images, getCurrent: current, buildExport, buildBatch };
 })();

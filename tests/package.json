@@ -10,7 +10,8 @@
     "test:v42": "node run-v42.js",
     "serve": "python3 -m http.server 8765",
     "test:v43": "node run-v43.js",
-    "test:v431": "node run-v431.js"
+    "test:v431": "node run-v431.js",
+    "test:v44": "node run-v44.js"
   },
   "devDependencies": {
     "playwright": "^1.55.0"

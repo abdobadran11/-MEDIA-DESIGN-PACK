@@ -1,0 +1,31 @@
+{
+  "results": [
+    {
+      "name": "batch applies current frame/watermark to every image and ZIPs valid entries",
+      "status": "pass",
+      "ms": 2673
+    },
+    {
+      "name": "combine keeps mixed aspect ratios without stretching",
+      "status": "pass",
+      "ms": 2750
+    },
+    {
+      "name": "single export honors resize, format, quality and max dimension",
+      "status": "pass",
+      "ms": 2874
+    },
+    {
+      "name": "invalid image is rejected with feedback and valid image stays",
+      "status": "pass",
+      "ms": 2705
+    },
+    {
+      "name": "image-count cap is enforced before decoding",
+      "status": "pass",
+      "ms": 2512
+    }
+  ],
+  "passed": 5,
+  "failed": 0
+}
