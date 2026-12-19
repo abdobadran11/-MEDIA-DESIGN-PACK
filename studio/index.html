@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#061344">
-<meta name="description" content="استوديو MEDIAPACK V4: مكتبة 60 قالباً و21 إطاراً، محرر تصميم، استوديو صور، طباعة، فيديو، هوية، وتخزين محلي بالكامل.">
-<title>استوديو MEDIAPACK | V4</title>
+<meta name="application-name" content="MEDIA STUDIO OS">
+<meta name="author" content="BADRAN TECH">
+<meta name="description" content="MEDIA STUDIO OS من BADRAN TECH: مكتبة 60 قالباً و21 إطاراً، محرر تصميم، استوديو صور، طباعة، فيديو، هويات متعددة، وتخزين محلي بالكامل.">
+<title>MEDIA STUDIO OS | BADRAN TECH</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -17,10 +19,10 @@
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
-      <div class="brand-mark">MP</div>
+      <div class="brand-mark">MS</div>
       <div>
-        <h1>استوديو MEDIAPACK</h1>
-        <p>النسخة 4.0 · Local-First · بلا خادم مدفوع</p>
+        <h1>MEDIA STUDIO OS</h1>
+        <p>BADRAN TECH · V4.1 · Local-First · بلا خادم مدفوع</p>
       </div>
     </div>
     <nav class="tabs" id="tabs" aria-label="أقسام الاستوديو">
@@ -71,9 +73,11 @@
         <button id="undo">↶ تراجع</button>
         <button id="redo">↷ إعادة</button>
         <button id="reset">استعادة الأصلي</button>
+        <button id="sizeBtn">مقاسات</button>
         <button id="saveProject">حفظ المشروع</button>
         <button id="openProject">فتح مشروع</button>
         <button id="importProject">استيراد .mediapack</button>
+        <button id="relinkBtn">ربط الناقص</button>
         <button id="exportFull">.mediapack كامل</button>
         <button id="exportLight">خفيف</button>
         <button id="pdf">PDF / طباعة</button>
@@ -199,6 +203,7 @@
     <div id="status" class="status" role="status">اختر عنصراً للبدء.</div>
     <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/avif" class="file-control">
 <input id="importFile" type="file" accept=".mediapack,application/zip" class="file-control">
+<input id="relinkInput" type="file" accept="image/*" multiple class="file-control">
     <button id="saveDraft" class="hide" type="button">حفظ مسودة</button>
     <button id="loadDraft" class="hide" type="button">فتح المسودة</button>
     <div class="editor-note">
@@ -443,6 +448,21 @@
       </div>
       <span class="pill">Cairo font · محلي</span>
     </div>
+    <div class="identity-bar">
+      <div class="app-card">
+        <div class="app-mark">MS</div>
+        <div><strong>MEDIA STUDIO OS</strong><span class="mini">هوية البرنامج · ثابتة · BADRAN TECH · هوية المؤسسة تُطبَّق على الواجهة/المستندات</span></div>
+      </div>
+      <div class="org-bar">
+        <label for="identitySelect">هوية المؤسسة النشطة</label>
+        <select id="identitySelect"></select>
+        <button id="identityNew">جديدة</button>
+        <button id="identityDuplicate">نسخ</button>
+        <button id="identityRename">إعادة تسمية</button>
+        <button id="identityDelete">حذف</button>
+        <button id="identitySwitch" class="primary">تفعيل</button>
+      </div>
+    </div>
     <div class="identity-grid">
       <section class="panel">
         <h3>الشعار</h3>
@@ -455,6 +475,8 @@
       </section>
       <section class="panel">
         <h3>الألوان والخط</h3>
+        <label for="identityOrgName">اسم الهوية</label>
+        <input id="identityOrgName" type="text" maxlength="120">
         <label for="identityPrimary">اللون الأساسي</label>
         <input id="identityPrimary" type="color" value="#061344">
         <label for="identityAccent">اللون الثانوي</label>
@@ -488,8 +510,8 @@
         </div>
         <input id="identityImportFile" type="file" accept="application/json,.json" class="file-control">
         <p class="mini" style="margin:10px 0 0">
-          الهوية تتضمن الشعار (data URI) والألوان والخط والإطار، وتُحفظ محلياً في IndexedDB.
-          الشعار الخارجي يُوثّق حقوقه عند إضافته.
+          يتم استيراد الهوية كهوية جديدة دائماً دون تعديل هوية موجودة. الهوية تتضمن الشعار (data URI)
+          والألوان والخط والإطار، وتُحفظ محلياً في IndexedDB. الشعار الخارجي يُوثّق حقوقه عند إضافته.
         </p>
       </section>
     </div>
@@ -557,6 +579,17 @@
 
 <div id="toast" role="status"></div>
 
+<div id="sizeModal" class="modal hide" role="dialog" aria-modal="true" aria-label="مقاسات التصميم">
+  <div class="modal-box">
+    <div class="modal-head"><strong>مقاسات التصميم</strong><button id="sizeClose" class="ghost" type="button">إغلاق</button></div>
+    <div class="modal-body">
+      <label>العرض (px) <input id="sizeW" type="number" min="16" max="8192" step="1"></label>
+      <label>الارتفاع (px) <input id="sizeH" type="number" min="16" max="8192" step="1"></label>
+      <p class="mini">سيتم تحجيم المحتوى مع تغيير المقاس، ويبقى الخلفية تملأ الصفحة.</p>
+    </div>
+    <div class="modal-foot"><button id="sizeCancel" class="ghost" type="button">إلغاء</button><button id="sizeApply" class="primary" type="button">تطبيق</button></div>
+  </div>
+</div>
 <script src="js/util.js"></script>
 <script src="js/zip.js"></script>
 <script src="js/mediapack.js"></script>

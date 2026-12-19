@@ -261,12 +261,18 @@ async function storageInfo() {
       media = memory.media.size;
     }
   } catch (_) {}
+  const usage = estimate.usage || 0;
+  const quota = estimate.quota || 0;
+  const usageRatio = quota > 0 ? Math.min(1, usage / quota) : 0;
   return {
     mode: isIDB() ? 'indexedDB' : 'memory',
     opfs: opfsOK,
     persisted,
-    usage: estimate.usage || 0,
-    quota: estimate.quota || 0,
+    usage,
+    quota,
+    usageRatio,
+    nearFull: usageRatio >= 0.9,
+    full: usageRatio >= 1,
     projects,
     media,
     canPersist: !!(navigator.storage && navigator.storage.persist)

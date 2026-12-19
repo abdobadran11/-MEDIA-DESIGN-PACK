@@ -29,13 +29,27 @@ async function deflateRaw(bytes) {
   }
 }
 
-async function inflateRaw(bytes) {
+async function inflateRaw(bytes, maxBytes = Infinity) {
   if (typeof DecompressionStream === 'undefined') throw new Error('المتصفح لا يدعم فك ضغط ZIP');
+  if (!Number.isFinite(maxBytes) || maxBytes < 0) throw new Error('حد حجم غير صالح للفك الضغط.');
   try {
     const stream = new DecompressionStream('deflate-raw');
-    const out = await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer();
-    return new Uint8Array(out);
-  } catch (_) {
+    const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch (_) { /* ignore */ }
+        throw new Error('تجاوز الفك الضغط حد الذاكرة/الحجم المسموح (zip bomb محتمل).');
+      }
+      chunks.push(value);
+    }
+    return concat(chunks);
+  } catch (e) {
+    if (e && e.message && e.message.includes('zip bomb')) throw e;
     throw new Error('تعذر فك ضغط ملف ZIP (ضغط غير مدعوم أو تالف)');
   }
 }
@@ -133,6 +147,15 @@ const DEFAULT_LIMITS = {
   maxRatio: 200
 };
 
+function isSafeEntryName(name) {
+  if (typeof name !== 'string' || !name) return false;
+  if (name.startsWith('/') || name.startsWith('\\')) return false;
+  if (/^[a-zA-Z]:/.test(name)) return false;
+  if (name.includes('\\0')) return false;
+  const parts = name.split('/');
+  return parts.every((p) => p && p !== '.' && p !== '..' && !p.includes('\\'));
+}
+
 /**
  * Read a ZIP. Throws on corruption, unsupported methods, ZIP64 or limits.
  * Returns [{ name, data: Uint8Array }] in central-directory order.
@@ -178,6 +201,7 @@ async function readZip(buffer, limits = {}) {
     }
     if (csize > lim.maxFile || usize > lim.maxFile) throw new Error('ملف داخلي أكبر من الحد المسموح');
     const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + fnLen));
+    if (!isSafeEntryName(name)) throw new Error('مسار ملف غير آمن داخل ZIP: ' + name);
     entries.push({ name, method, crc, csize, usize, lho });
     p += 46 + fnLen + extLen + cmtLen;
   }
@@ -189,6 +213,7 @@ async function readZip(buffer, limits = {}) {
   }
 
   const out = [];
+  let decoded = 0;
   for (const e of entries) {
     if (e.lho + 30 > bytes.length || dv.getUint32(e.lho, true) !== 0x04034b50) {
       throw new Error('هيكل ZIP تالف في ملف: ' + e.name);
@@ -197,8 +222,19 @@ async function readZip(buffer, limits = {}) {
     const extLen = dv.getUint16(e.lho + 28, true);
     const start = e.lho + 30 + fnLen + extLen;
     if (start + e.csize > bytes.length) throw new Error('بيانات ZIP تالف: ' + e.name);
+    const remaining = lim.maxTotal - decoded;
+    if (remaining <= 0) throw new Error('تجاوز الحجم الكلي للفك الضغط (zip bomb محتمل).');
+    const cap = Math.max(0, Math.min(lim.maxFile, remaining));
+    if (e.method === 0 && e.csize > cap) throw new Error('تجاوز ملف ZIP للحد المسموح أثناء القراءة: ' + e.name);
     const raw = bytes.subarray(start, start + e.csize);
-    const data = e.method === 0 ? raw : e.method === 8 ? await inflateRaw(raw) : (() => { throw new Error('طريقة ضغط غير مدعومة: ' + e.method); })();
+    const data = e.method === 0
+      ? raw
+      : e.method === 8
+        ? await inflateRaw(raw, cap)
+        : (() => { throw new Error('طريقة ضغط غير مدعومة: ' + e.method); })();
+    if (data.length > cap) throw new Error('تجاوز حجم الفك الضغط للحد المسموح: ' + e.name);
+    decoded += data.length;
+    if (decoded > lim.maxTotal) throw new Error('تجاوز الحجم الكلي بعد الفك الضغط.');
     if (crc32(data) !== e.crc) throw new Error('تعذر التحقق من سلامة الملف: ' + e.name);
     out.push({ name: e.name, data });
   }

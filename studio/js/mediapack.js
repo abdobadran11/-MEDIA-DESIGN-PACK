@@ -25,6 +25,8 @@ const LIMITS = {
   maxTotal: 350 * 1024 * 1024,
   maxRatio: 120,
   maxSvgText: 20 * 1024 * 1024,
+  maxSvgNodes: 20000,
+  maxManifestBytes: 8 * 1024 * 1024,
   maxMedia: 200,
   maxPixels: 120_000_000,
   maxDimension: 20000
@@ -78,6 +80,7 @@ function parseSvg(text) {
   if (doc.querySelector('parsererror')) fail('ملف التصميم (SVG) تالف أو غير صالح.');
   const svg = doc.documentElement;
   if (!svg || svg.nodeName.toLowerCase() !== 'svg') fail('الملف لا يحتوي على عنصر SVG جذري.');
+  if (svg.querySelectorAll('*').length + 1 > LIMITS.maxSvgNodes) fail('ملف SVG يحتوي على عناصر أكثر من الحد المسموح.');
   return svg;
 }
 
@@ -140,7 +143,15 @@ function sanitizeSvg(svgText) {
   });
 
   const out = new XMLSerializer().serializeToString(svg);
-  if (/<script[\s>]/i.test(out)) fail('تعذر تنقية الملف من أكواد تنفيذية.');
+  if (/<script[\s>]/i.test(out) || /<foreignobject/i.test(out)) fail('تعذر تنقية الملف من أكواد تنفيذية.');
+  for (const el of svg.querySelectorAll('*')) {
+    for (const attr of Array.from(el.attributes)) {
+      const n = attr.name.toLowerCase();
+      const v = (attr.value || '').trim();
+      if (/^on/i.test(n)) fail('تعذر تنقية الملف من معالجات الأحداث.');
+      if ((n === 'href' || n === 'xlink:href') && /^\s*(javascript:|https?:\/\/|\/\/)/i.test(v)) fail('تعذر تنقية الملف من روابط خارجية/تنفيذية.');
+    }
+  }
   return { text: out, removed };
 }
 
@@ -284,6 +295,12 @@ function makePlaceholder(el, label) {
 
 async function exportMediapack(project, { full = true, getMediaBlob = null } = {}) {
   if (!project || !project.svg) fail('لا يوجد تصميم للتصدير.');
+  if (project.svg.length > LIMITS.maxSvgText) fail('تصميم أكبر من حد التصدير (SVG).');
+  const dim0 = svgDimension(parseSvg(project.svg));
+  if (!dim0 || dim0.width > LIMITS.maxDimension || dim0.height > LIMITS.maxDimension) fail('مقاس التصميم أكبر من حد التصدير.');
+  if ((project.media || []).length > LIMITS.maxMedia) fail('عدد الوسائط أكبر من حد التصدير.');
+  const mediaBytes = (project.media || []).reduce((s, m) => s + (m.blob?.size || m.size || 0), 0);
+  if (mediaBytes > LIMITS.maxTotal) fail('حجم الوسائط أكبر من حد التصدير الكلي.');
   const mediaById = new Map();
   for (const m of project.media || []) mediaById.set(m.id, m);
 
@@ -415,13 +432,17 @@ async function importMediapack(file, { onProgress = null } = {}) {
   if (!map.has('manifest.json')) fail('manifest.json مفقود؛ ليست هذه حزمة mediapack.');
   if (!map.has('document.svg')) fail('document.svg مفقود من الحزمة.');
 
+  const manifestEntry = map.get('manifest.json');
+  if (manifestEntry.byteLength > LIMITS.maxManifestBytes) fail('manifest.json أكبر من الحد المسموح.');
   let manifest;
   try {
-    manifest = JSON.parse(new TextDecoder().decode(map.get('manifest.json')));
+    manifest = JSON.parse(new TextDecoder().decode(manifestEntry));
   } catch (_) {
     fail('manifest.json غير قابل للقراءة.');
   }
   validateManifest(manifest, map.has('document.svg'));
+  const declaredBytes = (manifest.media || []).reduce((s, m) => s + (Number(m.bytes) || 0), 0);
+  if (declaredBytes > LIMITS.maxTotal) fail('حجم الوسائط المعلن أكبر من حد الحزمة الكلي.');
   progress(0.3);
 
   // Security: reject scripts/event handlers in embedded SVG and unsafe asset paths.
@@ -488,7 +509,12 @@ async function importMediapack(file, { onProgress = null } = {}) {
   for (const { el, href } of images) {
     if (/^data:image\//i.test(href)) continue;
     const file = fileFromRef(href);
-    const id = mediaIdFromRef(href);
+    let id = mediaIdFromRef(href);
+    if (!id && file) {
+      // Light packs often reference files rather than media:<id>; reuse the manifest id.
+      const byFile = manifest.media.find((m) => m.file === file);
+      if (byFile) id = byFile.id;
+    }
     let media = null;
     if (id && mediaById.has(id)) media = mediaById.get(id);
     else if (file) {
@@ -503,6 +529,9 @@ async function importMediapack(file, { onProgress = null } = {}) {
       // Replace with a visible placeholder so the structure is not silently lost.
       const b = (() => { try { return el.getBBox(); } catch (_) { return null; } })();
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('data-missing-id', id || '');
+      g.setAttribute('data-missing-file', file || '');
+      g.setAttribute('data-missing-kind', 'image');
       const x = b ? b.x : Number(el.getAttribute('x')) || 0;
       const y = b ? b.y : Number(el.getAttribute('y')) || 0;
       const w = b ? b.width : 120;

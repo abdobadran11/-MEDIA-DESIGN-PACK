@@ -284,6 +284,12 @@ async function refreshStorage() {
     if (info.mode === "memory") {
       banner.className = "banner danger";
       banner.textContent = "التخزين الدائم غير متاح في هذا السياق (وضع خاص أو إعدادات متصفح). ستعمل البيانات في الذاكرة فقط وستُفقد عند الإغلاق. صدّر المشاريع .mediapack للاحتفاظ بها.";
+    } else if (info.full) {
+      banner.className = "banner danger";
+      banner.textContent = `المساحة ممتلئة (${U.fmtBytes(info.usage)} من ${U.fmtBytes(info.quota)}). قد تفشل الحفظ؛ صدّر مشاريعك .mediapack واحذف وسائط/مشاريع غير ضرورية.`;
+    } else if (info.nearFull) {
+      banner.className = "banner danger";
+      banner.textContent = `المساحة قريبة من الامتلاء (${U.fmtBytes(info.usage)} من ${U.fmtBytes(info.quota)} · ${Math.round(info.usageRatio * 100)}%). تفضّل التصدير/الضغط قبل إضافة وسائط كبيرة.`;
     } else {
       banner.className = "banner";
       banner.textContent = info.opfs
@@ -340,7 +346,15 @@ async function boot() {
     renderCatalog();
     refreshStorage();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("sw.js").catch(() => { /* offline/PWA best-effort */ });
+      const appScope = new URL("./", location.href).pathname;
+      navigator.serviceWorker.register("sw.js?v=4.1", { scope: "./" }).then(async (reg) => {
+        // Never let a broader-scope SW control this app path on a shared origin.
+        const scopePath = reg.scope ? new URL(reg.scope).pathname : "";
+        if (reg.scope && !scopePath.startsWith(appScope)) {
+          await reg.unregister();
+          return;
+        }
+      }).catch(() => { /* offline/PWA best-effort */ });
     }
     $("boot").classList.add("hide");
     $("topStatus").textContent = "جاهز · Local-First";

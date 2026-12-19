@@ -1,0 +1,13 @@
+{
+  "name": "mediastudio-os-v41-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "V4.1 regression/security tests for MEDIA STUDIO OS (synthetic data only, no user media/projects).",
+  "scripts": {
+    "test": "node run-v41.js",
+    "serve": "python3 -m http.server 8765"
+  },
+  "devDependencies": {
+    "playwright": "^1.55.0"
+  }
+}

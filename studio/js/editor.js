@@ -19,8 +19,18 @@ function isPrint(x) {
 }
 
 function sizeOf(x) {
-  const w = Number(x?.width) || 0;
-  const h = Number(x?.height) || 0;
+  const px = (v) => {
+    const s = String(v ?? "").trim();
+    const n = parseFloat(s);
+    if (!Number.isFinite(n)) return 0;
+    return /\s*(mm|cm|in|pt|pc)$/i.test(s) ? 0 : n;
+  };
+  let w = px(x?.width) || px(x?.getAttribute?.("width")) || 0;
+  let h = px(x?.height) || px(x?.getAttribute?.("height")) || 0;
+  if (w <= 0 || h <= 0) {
+    const vb = x?.viewBox?.baseVal;
+    if (vb && vb.width > 0 && vb.height > 0) { w = vb.width; h = vb.height; }
+  }
   if (w > 0 && h > 0) return { width: w, height: h };
   const m = String(x?.size || "").match(/(\d+)\s*x\s*(\d+)/);
   return m ? { width: Number(m[1]), height: Number(m[2]) } : { width: 0, height: 0 };
@@ -37,6 +47,8 @@ let current = null,
   selected = null,
   history = [],
   future = [],
+  baseWidth = 0,
+  baseHeight = 0,
   uid = 0,
   drag = null,
   fileMode = "add",
@@ -95,6 +107,14 @@ function restore(s) {
   uid = 0;
   selected = null;
   initSvg();
+  if (project) {
+    const d = sizeOf(svg);
+    if (d && d.width) {
+      project.width = d.width;
+      project.height = d.height;
+      $("dimensions").textContent = `${d.width} × ${d.height}` + (project.print ? " · طباعة" : "");
+    }
+  }
   if (s.id) select(svg.querySelector('[data-edit-id="' + s.id + '"]'));
   else select(null);
 }
@@ -901,12 +921,14 @@ document.addEventListener("keydown", (e) => {
     else undo();
   }
 });
-function loadSvgText(text) {
+function loadSvgText(text, keepHistory = false) {
   $("preview").innerHTML = text;
   svg = $("preview").querySelector("svg");
   uid = 0;
-  history = [];
-  future = [];
+  if (!keepHistory) {
+    history = [];
+    future = [];
+  }
   selected = null;
   initSvg();
   refresh();
@@ -1025,8 +1047,11 @@ async function saveProject(options = {}) {
     if (!options.silent) toast("تم حفظ المشروع على هذا الجهاز.", "ok");
     return record;
   } catch (e) {
-    $("saveStatus").textContent = "تعذر الحفظ المحلي";
-    status("تعذر حفظ المشروع محلياً: " + e.message + " — حمّل SVG للاحتفاظ بالتعديلات.");
+    const quota = e && (e.name === "QuotaExceededError" || /quota|مساحة|capacity/i.test(String(e.message || "")));
+    $("saveStatus").textContent = quota ? "مساحة التخزين ممتلئة" : "تعذر الحفظ المحلي";
+    status(quota
+      ? "مساحة التخزين ممتلئة: لم يُحفظ المشروع. صدّر .mediapack أو حرّر مساحة، ثم حاول مرة أخرى. التعديلات تبقى في المعاينة."
+      : "تعذر حفظ المشروع محلياً: " + e.message + " — حمّل SVG للاحتفاظ بالتعديلات.");
     console.error(e);
     return null;
   }
@@ -1048,9 +1073,48 @@ function mutate(fn, msg) {
 function resetProject() {
   if (!project) return;
   before();
-  loadSvgText(currentBaseSvg);
+  loadSvgText(currentBaseSvg, true);
+  project.width = baseWidth;
+  project.height = baseHeight;
+  project.svg = currentBaseSvg;
+  $("dimensions").textContent = `${baseWidth} × ${baseHeight}` + (project.print ? " · طباعة" : "");
   selected = null;
   changed("تمت استعادة نسخة المشروع الأصلية. يمكنك التراجع.");
+}
+
+function changeDimensions(newW, newH) {
+  if (!project) return;
+  const oldW = Number(project.width) || 1;
+  const oldH = Number(project.height) || 1;
+  newW = Math.round(Number(newW));
+  newH = Math.round(Number(newH));
+  if (!(newW > 0 && newH > 0) || (newW === oldW && newH === oldH)) return;
+  before();
+  const sx = newW / oldW;
+  const sy = newH / oldH;
+  svg.setAttribute("width", String(newW));
+  svg.setAttribute("height", String(newH));
+  svg.setAttribute("viewBox", `0 0 ${newW} ${newH}`);
+  const bg = svg.querySelector("#layer-background");
+  const content = [...svg.querySelectorAll(":scope > *")].filter((el) => el !== bg);
+  if (content.length) {
+    const g = make("g", {
+      id: "layer-scale",
+      transform: `translate(${newW / 2} ${newH / 2}) scale(${sx} ${sy}) translate(${-oldW / 2} ${-oldH / 2})`
+    });
+    content.forEach((el) => g.append(el));
+    svg.append(g);
+  }
+  if (bg) {
+    bg.setAttribute("width", String(newW));
+    bg.setAttribute("height", String(newH));
+  }
+  project.width = newW;
+  project.height = newH;
+  project.svg = serialize();
+  $("dimensions").textContent = `${newW} × ${newH}` + (project.print ? " · طباعة" : "");
+  refresh();
+  status("تم تغيير المقاس إلى " + newW + " × " + newH + " (المحتوى مُحجّم).");
 }
 
 function enterProject(p, options = {}) {
@@ -1060,6 +1124,8 @@ function enterProject(p, options = {}) {
   for (const m of p.media || []) if (m.blob) mediaMap.set(m.id, URL.createObjectURL(m.blob));
   current = data.findIndex((x) => String(x.id) === String(p.templateId));
   currentBaseSvg = p.svg;
+  baseWidth = p.width;
+  baseHeight = p.height;
   $("tab-catalog").classList.add("hide");
   $("tab-editor").classList.add("open");
   $("name").value = p.name || "مشروع";
@@ -1105,6 +1171,69 @@ async function openStoredProject(id) {
   return full;
 }
 
+async function onRelinkFiles(event) {
+  const files = Array.from(event.target.files || []);
+  const slots = Array.from(document.querySelectorAll("#preview g[data-missing-id]"));
+  if (!files.length || !slots.length) {
+    event.target.value = "";
+    return;
+  }
+  let done = 0;
+  let failed = 0;
+  for (let i = 0; i < Math.min(files.length, slots.length); i += 1) {
+    const file = files[i];
+    const slot = slots[i];
+    if (!file.type.startsWith("image/")) {
+      failed += 1;
+      continue;
+    }
+    try {
+      const bmp = await U.decodeImage(file);
+      const id = slot.dataset.missingId || U.uid("med");
+      let media = project.media.find((m) => m.id === id);
+      if (!media) {
+        media = { id, name: file.name, type: file.type, size: file.size, blob: null, width: bmp.width, height: bmp.height };
+        project.media.push(media);
+      } else {
+        media.name = file.name;
+        media.type = file.type;
+        media.size = file.size;
+        media.width = bmp.width;
+        media.height = bmp.height;
+        media.blob = file;
+      }
+      const url = URL.createObjectURL(file);
+      mediaMap.set(id, url);
+      const rect = slot.querySelector("rect");
+      const x = Number(rect?.getAttribute("x") || 0);
+      const y = Number(rect?.getAttribute("y") || 0);
+      const w = Number(rect?.getAttribute("width") || 120);
+      const h = Number(rect?.getAttribute("height") || 80);
+      const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
+      img.setAttribute("href", `media:${id}`);
+      img.setAttribute("x", String(x));
+      img.setAttribute("y", String(y));
+      img.setAttribute("width", String(w));
+      img.setAttribute("height", String(h));
+      img.setAttribute("preserveAspectRatio", "xMidYMid meet");
+      slot.replaceWith(img);
+      done += 1;
+      bmp.close?.();
+    } catch (err) {
+      failed += 1;
+      console.warn("relink failed", file.name, err);
+    }
+  }
+  project.svg = cleanSvg();
+  const remaining = document.querySelectorAll("#preview g[data-missing-id]").length;
+  project.missingMedia = Array.from(document.querySelectorAll("#preview g[data-missing-id]")).map((g) => g.dataset.missingFile || g.dataset.missingId || "");
+  project.warnings = Array.isArray(project.warnings) ? project.warnings : [];
+  if (remaining) project.warnings.push(`تبقّى ${remaining} وسط ناقص.`);
+  await saveProject({ silent: true });
+  event.target.value = "";
+  toast(done ? `تم ربط ${done} وسط${done > 1 ? "ا" : ""}.${failed ? ` فشل ${failed}.` : ""}` : "تعذر ربط الوسائط المختارة.", failed ? "warn" : "ok", 6000);
+}
+
 async function importMediapackFile(file) {
   let res;
   try {
@@ -1116,10 +1245,37 @@ async function importMediapackFile(file) {
     toast("تعذر استيراد الحزمة: " + e.message, "danger", 9000);
     return null;
   }
-  enterProject(res.project);
-  try { await ST.saveProject(res.project); } catch (_) { /* non-blocking */ }
-  if (res.warnings && res.warnings.length) toast(res.warnings.join(" "), "warn", 6000);
-  else toast("تم استيراد المشروع واستعادة جميع العناصر.", "ok");
+  // Never overwrite an existing project that already uses the imported id.
+  let target = res.project;
+  const existing = await ST.getProject(target.id);
+  if (existing) {
+    const base = target.id;
+    let id = base;
+    let n = 1;
+    while (await ST.getProject(id)) {
+      id = `${base}_imp_${Date.now().toString(36)}_${n}`;
+      n += 1;
+      if (n > 200) throw new Error('تعذر إنشاء معرف مستورد غير حصري.');
+    }
+    target = {
+      ...res.project,
+      id,
+      name: `${res.project.name} (استيراد)`,
+      importedFromId: res.project.id,
+      importedAt: new Date().toISOString()
+    };
+    res.warnings = (res.warnings || []).concat(`تم الاستيراد كنسخة جديدة (${id}) للحفاظ على المشروع القديم.`);
+  }
+  enterProject(target);
+  try { await ST.saveProject(target); } catch (_) { /* non-blocking */ }
+  const missingCount = (res.missing || []).length;
+  if (missingCount) {
+    toast(`تم استيراد المشروع مع ${missingCount} وسط ناقص. اضغط «ربط الناقص» لربط ملفاتك.`, "warn", 9000);
+  } else if (res.warnings && res.warnings.length) {
+    toast(res.warnings.join(" "), "warn", 6000);
+  } else {
+    toast("تم استيراد المشروع واستعادة جميع العناصر.", "ok");
+  }
   return res;
 }
 
@@ -1243,11 +1399,38 @@ function init(catalog) {
   $("reset").onclick = resetProject;
   $("saveDraft")?.classList.add("hide");
   $("loadDraft")?.classList.add("hide");
+  $("sizeBtn")?.addEventListener("click", () => {
+    if (!project) return;
+    $("sizeW").value = project.width;
+    $("sizeH").value = project.height;
+    $("sizeModal")?.classList.remove("hide");
+  });
+  $("sizeClose")?.addEventListener("click", () => $("sizeModal")?.classList.add("hide"));
+  $("sizeCancel")?.addEventListener("click", () => $("sizeModal")?.classList.add("hide"));
+  $("sizeApply")?.addEventListener("click", () => {
+    const w = Number($("sizeW").value);
+    const h = Number($("sizeH").value);
+    if (!(w >= 16 && h >= 16 && w <= 8192 && h <= 8192)) {
+      toast("أدخل مقاساً صالحاً (16–8192px).", "warn");
+      return;
+    }
+    changeDimensions(w, h);
+    $("sizeModal")?.classList.add("hide");
+  });
   $("saveProject")?.addEventListener("click", () => saveProject());
   $("exportFull")?.addEventListener("click", () => exportMediapackProject(true));
   $("exportLight")?.addEventListener("click", () => exportMediapackProject(false));
   $("openProject")?.addEventListener("click", () => window.MediaPackApp?.openProjectPicker());
   $("importProject")?.addEventListener("click", () => $("importFile")?.click());
+  $("relinkBtn")?.addEventListener("click", () => {
+    const slots = document.querySelectorAll("#preview g[data-missing-id]");
+    if (!slots.length) {
+      toast("لا توجد وسائط ناقصة في هذا المشروع.", "ok");
+      return;
+    }
+    $("relinkInput")?.click();
+  });
+  $("relinkInput")?.addEventListener("change", onRelinkFiles);
   $("importFile")?.addEventListener("change", (e) => {
     const f = e.target.files?.[0];
     if (f) importMediapackFile(f);
