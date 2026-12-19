@@ -1,0 +1,50 @@
+name: tests
+
+on:
+  push:
+    branches: [develop/v4-local-studio]
+  pull_request:
+    branches: [develop/v4-local-studio]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mediastudio-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build/test dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install Pillow
+          npm ci --prefix tests
+          cd tests && npx playwright install --with-deps chromium
+      - name: Build white-label deployments
+        run: python3 tools/build-white-label.py
+      - name: Run all suites
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 >/tmp/mediastudio-http.log 2>&1 &
+          SERVER=$!
+          trap 'kill $SERVER 2>/dev/null || true' EXIT
+          sleep 1
+          cd tests
+          npm run test:v41
+          npm run test:white-label
+          npm run test:v411
+          npm run test:v42
+          npm run test:v43
+          npm run test:v431

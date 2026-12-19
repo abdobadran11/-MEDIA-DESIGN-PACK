@@ -1,7 +1,7 @@
 {
   "suite": "MEDIA STUDIO OS V4.1",
   "baseUrl": "http://127.0.0.1:8765/studio/index.html",
-  "generatedAt": "2026-12-19T02:41:37.921Z",
+  "generatedAt": "2026-12-19T10:01:32.520Z",
   "total": 9,
   "passed": 9,
   "failed": 0,
@@ -9,47 +9,47 @@
     {
       "name": "V4.1 branding + multi-identity persistence/switch/import-no-overwrite",
       "status": "pass",
-      "ms": 13124
+      "ms": 12990
     },
     {
       "name": "V4.1 dimensions label, reset undo/redo sync",
       "status": "pass",
-      "ms": 7623
+      "ms": 7589
     },
     {
       "name": "V4.1 import with existing project id creates a protected copy",
       "status": "pass",
-      "ms": 11188
+      "ms": 10937
     },
     {
       "name": "V4.1 light import placeholders + relink preserves media id/save",
       "status": "pass",
-      "ms": 13560
+      "ms": 12782
     },
     {
       "name": "V4.1 save failure preserves project + storage near-full warning",
       "status": "pass",
-      "ms": 9407
+      "ms": 8029
     },
     {
       "name": "V4.1 service worker scope + cache isolation from other origin apps",
       "status": "pass",
-      "ms": 3515
+      "ms": 3138
     },
     {
       "name": "V4.1 zip traversal entry rejected without creating a project",
       "status": "pass",
-      "ms": 8574
+      "ms": 7488
     },
     {
       "name": "V4.1 SVG script/external pack refused without execution",
       "status": "pass",
-      "ms": 9365
+      "ms": 8567
     },
     {
       "name": "V4.1 export/import limits, zip bomb and decompression cap",
       "status": "pass",
-      "ms": 9275
+      "ms": 8397
     }
   ]
 }

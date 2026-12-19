@@ -5,7 +5,8 @@
 const MEDIA_STORE = 'media';
 const PROJECT_STORE = 'projects';
 const META_STORE = 'meta';
-const DB_VERSION = 1;
+const VERSIONS_STORE = 'versions';
+const DB_VERSION = 2;
 
 const memory = { projects: new Map(), media: new Map() };
 let db = null;
@@ -45,6 +46,10 @@ const openDB = () => new Promise((resolve, reject) => {
       if (!store.indexNames.contains('projectId')) store.createIndex('projectId', 'projectId', { unique: false });
     }
     if (!d.objectStoreNames.contains(META_STORE)) d.createObjectStore(META_STORE, { keyPath: 'key' });
+    if (!d.objectStoreNames.contains(VERSIONS_STORE)) {
+      const vs = d.createObjectStore(VERSIONS_STORE, { keyPath: 'id' });
+      if (!vs.indexNames.contains('projectId')) vs.createIndex('projectId', 'projectId', { unique: false });
+    }
   };
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error || new Error('IndexedDB error'));
@@ -186,7 +191,8 @@ async function saveProject(project) {
     createdAt: project.createdAt || now,
     media: (project.media || []).map(m => ({
       id: m.id, name: m.name, type: m.type, size: m.size, sha256: m.sha256,
-      width: m.width || null, height: m.height || null
+      width: m.width || null, height: m.height || null,
+      file: m.file || null, storage: m.storage || 'idb'
     }))
   };
   if (!isIDB()) {
@@ -206,6 +212,11 @@ async function saveProject(project) {
       await putMediaRecord(record.id, m);
     }
   }
+  record.media = (project.media || []).map(m => ({
+    id: m.id, name: m.name, type: m.type, size: m.size, sha256: m.sha256,
+    width: m.width || null, height: m.height || null,
+    file: m.file || null, storage: m.storage || 'idb'
+  }));
 
   await tx(PROJECT_STORE, 'readwrite', s => s.put(record));
   // Keep a lightweight meta pointer to the last project (used for resume).
@@ -256,6 +267,7 @@ async function deleteProject(id) {
     for (const k of Array.from(memory.media.keys())) if (k.startsWith(id + '::')) memory.media.delete(k);
   }
   await opfsDeleteProject(id);
+  await deleteProjectVersions(id);
 }
 
 async function clearProjectMedia(id) {
@@ -266,6 +278,7 @@ async function clearProjectMedia(id) {
   }
   for (const k of Array.from(memory.media.keys())) if (k.startsWith(id + '::')) memory.media.delete(k);
   await opfsDeleteProject(id);
+  await deleteProjectVersions(id);
 }
 
 async function storageInfo() {
@@ -324,11 +337,50 @@ async function loadMeta(key) {
   return tx(META_STORE, 'readonly', s => s.get(key)).then(r => r?.value ?? null);
 }
 
+async function saveProjectVersions(projectId, versions) {
+  const id = String(projectId || '');
+  if (!id) throw new Error('معرّف مشروع مطلوب لحفظ الإصدارات.');
+  const clean = (Array.isArray(versions) ? versions : []).map((v, i) => ({
+    id: String(v?.id || `${id}::v${i + 1}`),
+    projectId: id,
+    label: String(v?.label || `إصدار ${i + 1}`).slice(0, 120),
+    date: String(v?.date || new Date().toISOString()),
+    xml: String(v?.xml || '')
+  })).slice(-20);
+  const record = { id, projectId: id, versions: clean, updatedAt: new Date().toISOString() };
+  if (!isIDB()) {
+    memory.versions = memory.versions || new Map();
+    memory.versions.set(id, record);
+    return record;
+  }
+  await tx(VERSIONS_STORE, 'readwrite', s => s.put(record));
+  return record;
+}
+
+async function loadProjectVersions(projectId) {
+  const id = String(projectId || '');
+  if (!id) return null;
+  if (!isIDB()) return (memory.versions || new Map()).get(id) || null;
+  return tx(VERSIONS_STORE, 'readonly', s => s.get(id)) || null;
+}
+
+async function deleteProjectVersions(projectId) {
+  const id = String(projectId || '');
+  if (!id) return;
+  if (!isIDB()) {
+    (memory.versions || new Map()).delete(id);
+    return;
+  }
+  await tx(VERSIONS_STORE, 'readwrite', s => s.delete(id));
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { initStorage, saveProject, listProjects, getProject, loadProjectAssets,
-    deleteProject, clearProjectMedia, storageInfo, requestPersistent, saveMeta, loadMeta };
+    deleteProject, clearProjectMedia, storageInfo, requestPersistent, saveMeta, loadMeta,
+    saveProjectVersions, loadProjectVersions, deleteProjectVersions };
 }
 window.MediaPackStorage = {
   initStorage, saveProject, listProjects, getProject, loadProjectAssets,
-  deleteProject, clearProjectMedia, storageInfo, requestPersistent, saveMeta, loadMeta
+  deleteProject, clearProjectMedia, storageInfo, requestPersistent, saveMeta, loadMeta,
+  saveProjectVersions, loadProjectVersions, deleteProjectVersions
 };

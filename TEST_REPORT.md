@@ -169,3 +169,27 @@
 - **V4.1/V5.0:** أُعيدتا 9/9 و5/5 بعد التغييرات؛ التغيير لا يطمس سلوك V4.1 ولا يستبدل namespace `default`.
 - **قيود باقية:** ترحيل بيانات `/studio/` القديمة إلى namespace جديد غير آلي (تصدير/استيراد أو أداة لاحقة)؛ امتلاء قرص فعلي محاكاة فقط؛ Safari/iOS/تثبيت/لمس/أجهزة حقيقية؛ النشر/الدمج بقرار المالك.
 - V4.2 لم يبدأ.
+
+---
+
+## V4.3.1 — Hardening: OPFS restore, settings isolation, versions, CI (5/5)
+
+التاريخ: 2026-12-18
+الاختبار: `NODE_PATH=tests/node_modules node tests/run-v431.js`
+النتيجة: **5/5 passed** — `tests/results/V4.3.1.json`.
+الالتزام: دفعة V4.3.1 على `develop/v4-local-studio`.
+
+### ما تم تنفيذه
+- **OPFS restore:** إصلاح `saveProject` بحيث يُخزَّن `media.file`/`media.storage` في سجل المشروع بعد الكتابة إلى OPFS؛ سابقاً كانت البيانات تُكتب لكن السجل كان يفتقدها، فلا يمكن استرجاع الوسيط بعد إعادة التحميل. اختبار يحفظ مشروعاً وسطاً ثم يُReload ويؤكد Blob/file/storage.
+- **سجل الإصدارات لكل مشروع:** أُضيف متجر IndexedDB `versions` (DB v2) مع `saveProjectVersions/loadProjectVersions/deleteProjectVersions`؛ حفظ/استعادة/حذف الإصدار يكتب/يقرأ لمعرّف المشروع. إعادة فتح المشروع تُحمل السجلات، وفتح مشروع آخر لا يُظهر إصداراته. اختبار واجهة يحفظ إصداراً، يعدّل، يُعيد التحميل، يفتح المشروع، ويؤكد الظهور/العزل.
+- **عزل الإعدادات:** عند فقد/تلف `white-label.config.json` بدون snapshot يبقى التطبيق على شاشة التشغيل ولا يفتح `mediapack-studio` أو namespace المؤسسة. مع snapshot صحيح للمسار نفسه تُستعادة الإعدادات/namespace (`badran-tech` → `mediapack-studio-badran-tech`).
+- **حماية الكاش:** تحقق أن `sw.js` لكل نسخة يحذف فقط ضمن `ACTIVE_PREFIX`، وأن بادرات Badran/Example/default مختلفة ولا تشارك أسماء/بادرات.
+- **CI:** أُضيف `.github/workflows/test.yml` يشغّل البناء وجميع Suites (V4.1، White-Label، V4.1.1، V4.2، V4.3، V4.3.1) على push/PR للفرع، بدون deploy.
+- إغلاق نافذة الإصدارات عند فتح مشروع آخر (تحذير استقرار).
+
+### القيود
+- الإصدارات ما زالت 20 لقطة لكل مشروع، بدون نسخة/تصدير مستقل للسجل؛ يلزم قرار حول دعم الاستيراد/النسخ الاحتياطي.
+- الاختبارات synthetic؛ OPFS/IndexedDB في Chromium headless، لا Safari/iOS/جهاز.
+- CI مضاف كـworkflow لكن لم يُشغّل على GitHub في هذه الجلسة؛ يجب تأكيده في أول push/pull request.
+- ترحيل بيانات `/studio/` القديمة/امتلاء القرص الفعلي/أجهزة حقيقية باقيان.
+- V4.4 لم يبدأ.

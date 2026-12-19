@@ -1085,11 +1085,12 @@ $("versionBtn").onclick = () => {
   $("versionDialog").classList.remove("hide");
 };
 $("closeVersions").onclick = () => $("versionDialog").classList.add("hide");
-$("saveVersion").onclick = () => {
+$("saveVersion").onclick = async () => {
   versions.push({ xml: serialize(), label: `إصدار ${versions.length + 1}`, date: new Date().toISOString() });
   if (versions.length > 20) versions.shift();
+  const persisted = await persistProjectVersions();
   renderVersions();
-  status("تم حفظ إصدار محلي للرجوع إليه.");
+  status(persisted ? "تم حفظ إصدار لهذا المشروع." : "تعذر حفظ الإصدار محلياً.");
 };
 $("versionList").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-version]");
@@ -1125,8 +1126,9 @@ function renderVersions() {
     const del = document.createElement("button");
     del.textContent = "حذف";
     del.className = "ghost";
-    del.onclick = () => {
+    del.onclick = async () => {
       versions.splice(Number(restore.dataset.version), 1);
+      await persistProjectVersions();
       renderVersions();
       status("تم حذف الإصدار.");
     };
@@ -1473,8 +1475,29 @@ function changeDimensions(newW, newH) {
   status("تم تغيير المقاس إلى " + newW + " × " + newH + " (المحتوى مُحجّم).");
 }
 
-function enterProject(p, options = {}) {
+async function loadProjectVersionsForCurrent() {
+  if (!project?.id) return;
+  try {
+    const rec = await ST.loadProjectVersions(project.id);
+    versions = rec?.versions || [];
+    renderVersions();
+  } catch (_) {
+    versions = [];
+  }
+}
+async function persistProjectVersions() {
+  if (!project?.id) return false;
+  try {
+    await ST.saveProjectVersions(project.id, versions);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function enterProject(p, options = {}) {
   project = p;
+  $("versionDialog")?.classList.add("hide");
   mediaMap.forEach((u) => URL.revokeObjectURL(u));
   mediaMap = new Map();
   for (const m of p.media || []) if (m.blob) mediaMap.set(m.id, URL.createObjectURL(m.blob));
@@ -1487,6 +1510,7 @@ function enterProject(p, options = {}) {
   $("name").value = p.name || "مشروع";
   $("dimensions").textContent = p.width + " × " + p.height + (p.print ? " · طباعة" : "");
   $("saveStatus").textContent = "جاهز للعمل";
+  await loadProjectVersionsForCurrent();
   loadSvgText(p.svg);
   $("loadDraft")?.classList.add("hide");
   refresh();
@@ -1514,7 +1538,7 @@ async function openTemplate(i, options = {}) {
     settings: {},
     previewUrl: null
   };
-  enterProject(p);
+  await enterProject(p);
 }
 
 async function openStoredProject(id) {
@@ -1523,7 +1547,7 @@ async function openStoredProject(id) {
     toast("المشروع غير موجود أو تعذر قراءته.", "danger");
     return null;
   }
-  enterProject(full);
+  await enterProject(full);
   return full;
 }
 
@@ -1622,7 +1646,7 @@ async function importMediapackFile(file) {
     };
     res.warnings = (res.warnings || []).concat(`تم الاستيراد كنسخة جديدة (${id}) للحفاظ على المشروع القديم.`);
   }
-  enterProject(target);
+  await enterProject(target);
   try { await ST.saveProject(target); } catch (_) { /* non-blocking */ }
   const missingCount = (res.missing || []).length;
   if (missingCount) {

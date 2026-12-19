@@ -3,47 +3,47 @@
     {
       "name": "multi-select: shift-click adds elements and shows multi actions",
       "status": "pass",
-      "ms": 8525
+      "ms": 7125
     },
     {
       "name": "group and ungroup selected elements",
       "status": "pass",
-      "ms": 9092
+      "ms": 7688
     },
     {
       "name": "align and distribute multi-selection",
       "status": "pass",
-      "ms": 8352
+      "ms": 8170
     },
     {
       "name": "lock, duplicate-all and delete-all with undo",
       "status": "pass",
-      "ms": 7490
+      "ms": 7879
     },
     {
       "name": "keyboard group/ungroup and multi-mode tapping",
       "status": "pass",
-      "ms": 7801
+      "ms": 7926
     },
     {
       "name": "undo/redo survives grouping and multi delete",
       "status": "pass",
-      "ms": 7772
+      "ms": 7838
     },
     {
       "name": "version history saves and restores a snapshot",
       "status": "pass",
-      "ms": 7647
+      "ms": 7517
     },
     {
       "name": "snap-to-grid during pointer drag",
       "status": "pass",
-      "ms": 7178
+      "ms": 6495
     },
     {
       "name": "touch multi-select taps elements",
       "status": "pass",
-      "ms": 6867
+      "ms": 6924
     }
   ],
   "passed": 9,

@@ -111,3 +111,13 @@ python3 -m http.server 8765
 - `tests/run-v43.js` 6/6: theme persistence/reload، shortcuts/diagnostics، context menu duplicate، responsive 390px، reduced motion/Cairo/RTL، dark contrast.
 - القيود: أساس Shell لا شريحة موحّدة لكل مكوّنات الاستوديوهات؛ التباين الشامل/الأجهزة الحقيقية/تثبيت PWA باقي.
 - V4.4 (استوديو الصور/الوسائط) لم يبدأ بعد.
+
+## V4.3.1 — Hardening (مكتمل 5/5)
+
+- إصلاح OPFS media metadata (`file`/`storage`) في `saveProject` لاستعادة الوسائط بعد reload.
+- إضافة متجر `versions` (DB v2) وحفظ/استعادة/حذف إصدارات لكل مشروع، مع تحميلها عند `enterProject` وإغلاق النافذة عند تبديل المشروع.
+- اختبار حجب التشغيل/عدم فتح `default` عند تلف الإعدادات، واستعادة snapshot على نفس namespace/DB.
+- تحقق بادرات كاش SW لكل نسخة وعدم المسح المتبادل.
+- `tests/run-v431.js` 5/5 + `.github/workflows/test.yml` (جميع Suites، بدون deploy).
+- القيود: 20 إصدار لكل مشروع بدون تصدير سجل؛ Chromium headless فقط؛ CI لم يُشغّل على GitHub بعد.
+- V4.4 (استوديو الصور/الوسائط) لم يبدأ.
