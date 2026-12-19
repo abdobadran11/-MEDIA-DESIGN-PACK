@@ -19,6 +19,22 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y inkscape fonts-noto-core xvfb dbus-x11
       - name: Render templates and verify archive
         run: xvfb-run -a dbus-run-session -- python3 build.py
+      - name: Checkout reviewed V4.1 preview
+        uses: actions/checkout@v4
+        with:
+          ref: 0a7a08602479de71eb1aa51fa524d77050bd1f07
+          path: .preview-src
+          persist-credentials: false
+      - name: Stage isolated V4.1 preview (keep stable catalog unchanged)
+        run: |
+          mkdir -p _site/preview
+          cp -a .preview-src/studio _site/preview/studio
+          cp -a .preview-src/parts.json .preview-src/preview.jpg _site/preview/
+          cp -a .preview-src/pack _site/preview/pack
+          test -f _site/preview/studio/index.html
+          test -f _site/preview/parts.json
+          test -f _site/index.html
+          printf '%s\n' '{"channel":"preview","version":"4.1","commit":"0a7a08602479de71eb1aa51fa524d77050bd1f07","offlineVerified":false}' > _site/preview/version.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
