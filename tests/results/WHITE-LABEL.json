@@ -1,6 +1,6 @@
 {
   "suite": "MEDIA STUDIO OS white-label architecture",
-  "generatedAt": "2026-12-19T10:57:17.592Z",
+  "generatedAt": "2026-12-19T11:12:32.659Z",
   "total": 5,
   "passed": 5,
   "failed": 0,
@@ -8,22 +8,22 @@
     {
       "name": "build creates isolated deployments with one shared engine digest",
       "status": "pass",
-      "ms": 3
+      "ms": 2
     },
     {
       "name": "Badran deployment uses full catalog and private storage/cache namespaces",
       "status": "pass",
-      "ms": 38
+      "ms": 50
     },
     {
       "name": "Example deployment uses scoped catalog and separate storage/cache namespaces",
       "status": "pass",
-      "ms": 132
+      "ms": 118
     },
     {
       "name": "projects are isolated between apps on the same origin",
       "status": "pass",
-      "ms": 10872
+      "ms": 10876
     },
     {
       "name": "settings file changes branding/catalog without changing the engine",

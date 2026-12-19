@@ -182,7 +182,7 @@ async function loadMediaRecord(projectId, mediaId) {
   return tx(MEDIA_STORE, 'readonly', s => s.get(mediaKey(projectId, mediaId)));
 }
 
-async function saveProject(project) {
+async function saveProjectRecord(project) {
   await initStorage();
   const now = new Date().toISOString();
   const record = {
@@ -251,6 +251,46 @@ async function loadProjectAssets(id) {
     if (blob) media.push({ ...m, blob });
   }
   return { ...project, media };
+}
+
+function newProjectId() {
+  return (crypto.randomUUID?.() || `proj_${Date.now()}_${Math.random().toString(36).slice(2)}`).replace(/[^a-zA-Z0-9_-]/g, "");
+}
+
+async function copyProject(id, newName) {
+  const src = await loadProjectAssets(id);
+  if (!src) throw new Error("المشروع غير موجود.");
+  const now = new Date().toISOString();
+  const copy = {
+    ...src,
+    id: newProjectId(),
+    name: String(newName || `${src.name || "مشروع"} (نسخة)`).slice(0, 200),
+    importedFromId: id,
+    importedAt: now,
+    createdAt: src.createdAt || now,
+    updatedAt: now
+  };
+  await saveProjectRecord(copy);
+  const versions = await loadProjectVersions(id);
+  if (versions?.versions?.length) {
+    await saveProjectVersions(copy.id, versions.versions.map((v, i) => ({
+      ...v,
+      id: `${copy.id}::${i}`,
+      projectId: copy.id
+    })));
+  }
+  return copy;
+}
+
+async function renameProject(id, name) {
+  const p = await loadProjectAssets(id);
+  if (!p) throw new Error("المشروع غير موجود.");
+  const clean = String(name || "").trim().slice(0, 200);
+  if (!clean) throw new Error("اسم المشروع مطلوب.");
+  p.name = clean;
+  p.updatedAt = new Date().toISOString();
+  await saveProjectRecord(p);
+  return p;
 }
 
 async function deleteProject(id) {
@@ -375,12 +415,12 @@ async function deleteProjectVersions(projectId) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { initStorage, saveProject, listProjects, getProject, loadProjectAssets,
-    deleteProject, clearProjectMedia, storageInfo, requestPersistent, saveMeta, loadMeta,
-    saveProjectVersions, loadProjectVersions, deleteProjectVersions };
+  module.exports = { initStorage, listProjects, getProject, loadProjectAssets,
+    deleteProject, clearProjectMedia, copyProject, renameProject, storageInfo, requestPersistent, saveMeta, loadMeta,
+    saveProject: saveProjectRecord, saveProjectVersions, loadProjectVersions, deleteProjectVersions };
 }
 window.MediaPackStorage = {
-  initStorage, saveProject, listProjects, getProject, loadProjectAssets,
-  deleteProject, clearProjectMedia, storageInfo, requestPersistent, saveMeta, loadMeta,
-  saveProjectVersions, loadProjectVersions, deleteProjectVersions
+  initStorage, listProjects, getProject, loadProjectAssets,
+  deleteProject, clearProjectMedia, copyProject, renameProject, storageInfo, requestPersistent, saveMeta, loadMeta,
+  saveProject: saveProjectRecord, saveProjectVersions, loadProjectVersions, deleteProjectVersions
 };

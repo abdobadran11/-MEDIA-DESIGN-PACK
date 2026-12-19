@@ -628,6 +628,19 @@
 
       <div class="panel">
         <h3>مشاريعي</h3>
+        <div class="row project-tools" style="flex-wrap:wrap;align-items:center">
+          <input id="projectSearch" type="search" placeholder="بحث بالاسم/القالب/الوسيط" style="flex:1 1 220px;min-width:180px">
+          <select id="projectFilter" aria-label="تصفية المشاريع">
+            <option value="all">الكل</option>
+            <option value="media">بوسائط</option>
+            <option value="nomedia">بدون وسائط</option>
+          </select>
+          <select id="projectSort" aria-label="ترتيب المشاريع">
+            <option value="updated">الأحدث</option>
+            <option value="name">الاسم</option>
+            <option value="media">الوسائط</option>
+          </select>
+        </div>
         <div id="projectList" class="project-list"></div>
         <div id="projectEmpty" class="empty">لا توجد مشاريع محلية بعد. افتح قالباً واضبط التعديلات، ثم احفظ.</div>
       </div>

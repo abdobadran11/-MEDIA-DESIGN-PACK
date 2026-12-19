@@ -190,6 +190,24 @@ async function renderProjects() {
     list.innerHTML = `<div class="empty">تعذر قراءة المشاريع: ${esc(e.message)}</div>`;
     return;
   }
+  const q = ($("projectSearch")?.value || "").trim().toLowerCase();
+  const filter = $("projectFilter")?.value || "all";
+  const sort = $("projectSort")?.value || "updated";
+  projects = projects.filter((p) => {
+    if (filter === "media" && !(p.media || []).length) return false;
+    if (filter === "nomedia" && (p.media || []).length) return false;
+    if (!q) return true;
+    const mediaNames = (p.media || []).map((m) => m.name || "").join(" ");
+    const hay = `${p.name || ""} ${p.templateId || ""} ${p.templateTitle || ""} ${mediaNames}`.toLowerCase();
+    return hay.includes(q);
+  });
+  if (sort === "name") {
+    projects.sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
+  } else if (sort === "media") {
+    projects.sort((a, b) => (b.media || []).length - (a.media || []).length);
+  } else {
+    projects.sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+  }
   list.replaceChildren();
   empty.classList.toggle("hide", projects.length > 0);
 
@@ -242,6 +260,31 @@ async function renderProjects() {
     const light = document.createElement("button");
     light.textContent = "خفيف";
     light.onclick = () => exportProject(p.id, false);
+    const dup = document.createElement("button");
+    dup.textContent = "نسخ";
+    dup.onclick = async () => {
+      if (!confirm(`إنشاء نسخة من «${p.name}» على هذا الجهاز؟`)) return;
+      try {
+        await ST.copyProject(p.id);
+        await refreshStorage();
+        U.toast("تم إنشاء نسخة من المشروع.", "ok");
+      } catch (e) {
+        U.toast("تعذر إنشاء النسخة: " + e.message, "danger");
+      }
+    };
+    const rename = document.createElement("button");
+    rename.textContent = "تسمية";
+    rename.onclick = async () => {
+      const next = prompt(`اسم جديد للمشروع «${p.name}»:`, p.name || "");
+      if (next == null) return;
+      try {
+        await ST.renameProject(p.id, next);
+        await refreshStorage();
+        U.toast("تم تسمية المشروع.", "ok");
+      } catch (e) {
+        U.toast("تعذر تغيير الاسم: " + e.message, "danger");
+      }
+    };
     const del = document.createElement("button");
     del.className = "danger";
     del.textContent = "حذف";
@@ -251,7 +294,7 @@ async function renderProjects() {
       await refreshStorage();
       U.toast("تم حذف المشروع.", "ok");
     };
-    acts.append(open, full, light, del);
+    acts.append(open, dup, rename, full, light, del);
     item.append(img, info, acts);
     list.append(item);
   }
@@ -362,6 +405,8 @@ function bindChrome() {
   });
   $("btnStorage").onclick = () => showTab("storage");
   $("refreshStorage").onclick = () => refreshStorage();
+  ["projectSearch"].forEach((id) => $(id)?.addEventListener("input", () => renderProjects()));
+  ["projectFilter", "projectSort"].forEach((id) => $(id)?.addEventListener("change", () => renderProjects()));
   $("requestPersistent").onclick = async () => {
     const ok = await ST.requestPersistent();
     U.toast(ok ? "تم تثبيت الحفظ." : "لم يوافق المتصفح على التثبيت.", ok ? "ok" : "warn");
