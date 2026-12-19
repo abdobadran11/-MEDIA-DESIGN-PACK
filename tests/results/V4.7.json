@@ -3,27 +3,27 @@
     {
       "name": "copy creates isolated project with media and versions",
       "status": "pass",
-      "ms": 2180
+      "ms": 2239
     },
     {
       "name": "rename persists and updates the project record",
       "status": "pass",
-      "ms": 3562
+      "ms": 3314
     },
     {
       "name": "project search filters by name",
       "status": "pass",
-      "ms": 2035
+      "ms": 2166
     },
     {
       "name": "media filter and name sorting work together",
       "status": "pass",
-      "ms": 2480
+      "ms": 1674
     },
     {
       "name": "deleting a copy leaves the original intact",
       "status": "pass",
-      "ms": 2180
+      "ms": 2004
     }
   ],
   "passed": 5,

@@ -165,4 +165,6 @@ python3 -m http.server 8765
 - القيود: لا واجهة إدارة متصفح كاملة؛ النشر/دمج main مسؤول مركز التنسيق/المالك.
 - V4.9 (Professional batch export) مكتمل 4/4: `exportProjectsBatch` مع ZIP/manifest/تضمين وسائط، وإصلاح `enterProject`/اختصارات المحرر.
 - `tests/run-v49.js` 4/4 و`test:v49` في CI.
-- القيود: SVG فقط/اختيار جزئي برمجي؛ V5.0 لم يبدأ.
+- V5.0 (Professional PNG batch export) مكتمل 5/5: PNG بتضمين الوسائط/تحجيم `maxDimension`، مع SVG والواجهة وعدم تعديل الأصول.
+- `tests/run-v50.js` 5/5 و`test:v50` في CI.
+- القيود: SVG/PNG للدفعة؛ إدارة ملفات الإخراج/النسخ الاحتياطي باقي.

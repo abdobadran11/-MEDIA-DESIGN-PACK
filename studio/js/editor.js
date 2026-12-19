@@ -1399,6 +1399,8 @@ function safeBatchName(name, id) {
 }
 
 async function exportProjectsBatch(ids, options = {}) {
+  const format = options.format === "png" ? "png" : "svg";
+  const maxDimension = Math.max(16, Math.min(8192, Number(options.maxDimension) || 4096));
   const list = Array.isArray(ids) && ids.length ? ids : (await ST.listProjects()).map((p) => p.id);
   if (!list.length) throw new Error("لا توجد مشاريع لتصديرها.");
   if (list.length > 100) throw new Error("عدد المشاريع كبير جداً (الحد 100).");
@@ -1406,9 +1408,12 @@ async function exportProjectsBatch(ids, options = {}) {
   const manifest = {
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
+    format,
+    maxDimension,
     count: 0,
     projects: []
   };
+  if (format === "png") await document.fonts.ready;
   for (const id of list) {
     const p = await ST.loadProjectAssets(id);
     if (!p) continue;
@@ -1428,15 +1433,47 @@ async function exportProjectsBatch(ids, options = {}) {
       svg = host.querySelector("svg");
       if (!svg) continue;
       const x = await exportSVG({});
-      const path = `projects/${safeBatchName(p.name, p.id)}.svg`;
-      entries.push({ path, data: x.xml });
+      let data;
+      let ext = "svg";
+      let bytes = x.xml.length;
+      let outW = p.width;
+      let outH = p.height;
+      if (format === "png") {
+        if (!(p.width > 0 && p.height > 0)) throw new Error("مقاس المشروع غير صالح للـPNG.");
+        const scale = Math.min(1, maxDimension / Math.max(p.width, p.height));
+        outW = Math.max(1, Math.round(p.width * scale));
+        outH = Math.max(1, Math.round(p.height * scale));
+        const url = URL.createObjectURL(new Blob([x.xml], { type: "image/svg+xml;charset=utf-8" }));
+        try {
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          const c = document.createElement("canvas");
+          c.width = outW;
+          c.height = outH;
+          const ctx = c.getContext("2d");
+          if (!ctx) throw new Error("تعذر الحصول على سياق canvas.");
+          ctx.drawImage(img, 0, 0, outW, outH);
+          const png = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("PNG فارغ"))), "image/png"));
+          data = new Uint8Array(await png.arrayBuffer());
+          bytes = data.length;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        ext = "png";
+      } else {
+        data = x.xml;
+      }
+      const path = `projects/${safeBatchName(p.name, p.id)}.${ext}`;
+      entries.push({ path, data });
       manifest.projects.push({
         id: p.id,
         name: p.name || p.id,
         templateId: p.templateId || null,
-        width: p.width,
-        height: p.height,
-        bytes: x.xml.length
+        width: outW,
+        height: outH,
+        bytes,
+        mime: format === "png" ? "image/png" : "image/svg+xml"
       });
     } finally {
       mediaMap = oldMedia;
@@ -1451,7 +1488,7 @@ async function exportProjectsBatch(ids, options = {}) {
   const blob = await window.MediaPackZip.createZip(entries);
   if (options.download !== false) {
     download(new Blob([blob], { type: "application/zip" }), `mediapack-batch-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.zip`);
-    status(`تم تصدير ${entries.length} مشروعاً في ملف ZIP.`);
+    status(`تم تصدير ${entries.length} مشروعاً (${format}) في ملف ZIP.`);
   }
   return { count: manifest.count, manifest, entries: entries.map((e) => e.path), zip: blob };
 }
@@ -1865,9 +1902,10 @@ function init(catalog) {
   $("exportFull")?.addEventListener("click", () => exportMediapackProject(true));
   $("exportLight")?.addEventListener("click", () => exportMediapackProject(false));
   $("batchExport")?.addEventListener("click", async () => {
-    if (!confirm("تصدير جميع المشاريع المحفوظة إلى ملف ZIP (SVG)؟")) return;
+    const format = $("batchFormat")?.value === "png" ? "png" : "svg";
+    if (!confirm(`تصدير جميع المشاريع المحفوظة إلى ملف ZIP (${format.toUpperCase()})؟`)) return;
     try {
-      const r = await exportProjectsBatch();
+      const r = await exportProjectsBatch(undefined, { format });
       toast(`تم تصدير ${r.count} مشروعاً إلى ZIP.`, "ok");
     } catch (e) {
       toast("تعذر تصدير الدفعة: " + e.message, "danger");

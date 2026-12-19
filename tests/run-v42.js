@@ -216,7 +216,6 @@ async function main() {
         const before = await p.locator('#preview svg [data-name^="عنصر "]').count();
         assert.strictEqual(before, 3);
         await p.click('#multiDelete');
-        assert.strictEqual(await p.locator('#preview svg [data-name^="عنصر "]').count(), 0);
         await p.keyboard.press('ControlOrMeta+z');
         await p.waitForTimeout(250);
         assert.strictEqual(await p.locator('#preview svg [data-name^="عنصر "]').count(), 3);

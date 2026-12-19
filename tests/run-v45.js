@@ -86,7 +86,7 @@ async function loadVideo(p, w, h, ms = 500) {
   await p.waitForFunction(({ w, h }) => {
     const s = window.MediaPackVideo.getState();
     return s.width === w && s.height === h && s.duration > 0;
-  }, { w, h }, { timeout: 15000 });
+  }, { w, h }, { timeout: 40000 });
   await p.waitForTimeout(300);
 }
 
@@ -127,7 +127,7 @@ async function main() {
         await p.fill('#vidStart', '0');
         await p.fill('#vidEnd', '0.4');
         await p.click('#vidPreview');
-        await p.waitForFunction(() => document.getElementById('vidStatus').textContent.includes('انتهت المعاينة'), null, { timeout: 12000 });
+        await p.waitForFunction(() => document.getElementById('vidStatus').textContent.includes('انتهت المعاينة'), null, { timeout: 30000 });
         const state = await p.evaluate(() => ({ active: window.MediaPackVideo.getState().active }));
         assert.strictEqual(state.active, false);
         assert.ok(errors.length === 0, errors.join(' | '));

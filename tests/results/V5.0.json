@@ -1,0 +1,31 @@
+{
+  "results": [
+    {
+      "name": "PNG batch exports valid PNGs with manifest and embedded media",
+      "status": "pass",
+      "ms": 2354
+    },
+    {
+      "name": "PNG batch honors maxDimension scaling",
+      "status": "pass",
+      "ms": 1975
+    },
+    {
+      "name": "SVG batch remains available as a regression path",
+      "status": "pass",
+      "ms": 2020
+    },
+    {
+      "name": "UI format selector exports a downloadable ZIP",
+      "status": "pass",
+      "ms": 2754
+    },
+    {
+      "name": "PNG batch export does not modify source projects",
+      "status": "pass",
+      "ms": 1989
+    }
+  ],
+  "passed": 5,
+  "failed": 0
+}

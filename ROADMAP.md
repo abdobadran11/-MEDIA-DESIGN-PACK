@@ -155,4 +155,5 @@ V4.2 (محرر التفاعل: تحديد متعدد/تجميع/مساطر/إص�
 - V4.7 (المشاريع/النسخ) مكتمل 5/5: نسخ/تسمية/بحث/فلتر/ترتيب، وإصلاح تصادم `saveProject`.
 - V4.8 (White-Label) مكتمل 5/5: تحقق/registry/manifest وعزل namespaces/cache، مع `tools/validate-white-label.py` و`test:v48`.
 - V4.9 (Professional batch export) مكتمل 4/4: ZIP/SVG مع manifest وتضمين وسائط، وإصلاح `enterProject`/اختصارات المحرر، مع `tests/run-v49.js` و`test:v49`.
-- التصدير الدفعة SVG فقط/اختيار جزئي باقي؛ V5.0 لم يبدأ.
+- V5.0 (Professional PNG batch export) مكتمل 5/5: PNG بتضمين الوسائط/تحجيم حسب `maxDimension`، مع SVG كمسار رجوع واختبار الواجهة وعدم تعديل الأصول، عبر `tests/run-v50.js` و`test:v50`.
+- التصدير الدفعة يبقى SVG/PNG حالياً؛ ملفات إخراج/نسخ احتياطي وأدوات إدارة أعلى باقي.
