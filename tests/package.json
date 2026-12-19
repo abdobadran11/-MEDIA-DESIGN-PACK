@@ -7,6 +7,7 @@
     "test": "node run-v41.js",
     "test:white-label": "node run-white-label.js",
     "test:v411": "node run-v411.js",
+    "test:v42": "node run-v42.js",
     "serve": "python3 -m http.server 8765"
   },
   "devDependencies": {

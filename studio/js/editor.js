@@ -45,6 +45,11 @@ const $ = (id) => document.getElementById(id),
 let current = null,
   svg = null,
   selected = null,
+  multi = new Set(),
+  multiMode = false,
+  snapOn = true,
+  rulersOn = true,
+  versions = [],
   history = [],
   future = [],
   baseWidth = 0,
@@ -243,12 +248,57 @@ function openTemplate(i, keepDraft = false) {
   status("حدد أي عنصر من المعاينة أو قائمة الطبقات.");
   window.scrollTo({ top: 0, behavior: "instant" });
 }
-function select(el) {
+function select(el, additive = false) {
   textStart = null;
-  selected = el && svg.contains(el) ? el : null;
+  if (additive && el && svg?.contains(el)) {
+    if (multi.has(el)) multi.delete(el);
+    else multi.add(el);
+    selected = multi.size ? [...multi].pop() : null;
+  } else {
+    multi.clear();
+    selected = el && svg?.contains(el) ? el : null;
+    if (selected) multi.add(selected);
+  }
   refresh();
 }
+function targets() {
+  return [...multi];
+}
+function toggleMulti(el) {
+  if (!el || !svg?.contains(el)) return;
+  if (multi.has(el)) multi.delete(el);
+  else multi.add(el);
+  selected = multi.size ? [...multi].pop() : null;
+  refresh();
+  status(multi.size ? `تم تحديث التحديد: ${multi.size} عنصراً.` : "إلغاء التحديد.");
+}
+function addToMulti(el) {
+  if (!el || !svg?.contains(el)) return;
+  if (!multi.has(el)) multi.add(el);
+  selected = el;
+  refresh();
+  status(`تم إضافة العنصر إلى التحديد (${multi.size} عنصر).`);
+}
+function isLocked(el) {
+  return el?.getAttribute("data-lock") === "true";
+}
+function pruneSelection() {
+  if (!svg) return;
+  let changed = false;
+  for (const el of [...multi]) {
+    if (!svg.contains(el)) {
+      multi.delete(el);
+      changed = true;
+    }
+  }
+  if (selected && !svg.contains(selected)) {
+    selected = multi.size ? [...multi].pop() : null;
+    changed = true;
+  }
+  return changed;
+}
 function refresh() {
+  pruneSelection();
   renderLayers();
   renderProps();
   outline();
@@ -265,12 +315,13 @@ function renderLayers() {
     row.className =
       "layer" +
       (el === selected ? " active" : "") +
-      (isHidden(el) ? " hidden-layer" : "");
+      (isHidden(el) ? " hidden-layer" : "") +
+      (multi.has(el) ? " multi" : "");
     const b = document.createElement("button");
     b.className = "layer-name";
     b.textContent = elemName(el);
     b.title = elemName(el);
-    b.onclick = () => select(el);
+    b.onclick = (e) => select(el, e.shiftKey);
     const eye = document.createElement("button");
     eye.className = "eye";
     eye.innerHTML = isHidden(el) ? icons.off : icons.eye;
@@ -279,7 +330,7 @@ function renderLayers() {
       isHidden(el) ? "إظهار العنصر" : "إخفاء العنصر",
     );
     eye.onclick = () => {
-      selected = el;
+      select(el);
       toggle();
     };
     row.append(b, eye);
@@ -332,9 +383,13 @@ function boxRoot(el) {
 function renderProps() {
   const p = $("props");
   p.classList.toggle("hide", !selected);
-  $("selectedName").textContent = selected
-    ? elemName(selected)
-    : "حدد عنصرًا من المعاينة أو الطبقات";
+  const n = multi.size;
+  $("selectedName").textContent = n > 1
+    ? `${n} عناصر محددة — يمكنك تجميعها/محاذاتها/توزيعها`
+    : selected
+      ? elemName(selected)
+      : "حدد عنصرًا من المعاينة أو الطبقات";
+  $("multiBar").classList.toggle("hide", !(n > 1 || (selected && selected.tagName.toLowerCase() === "g")));
   if (!selected) return;
   const t = selected.tagName.toLowerCase(),
     isText = t === "text",
@@ -388,6 +443,24 @@ function renderProps() {
 }
 function outline() {
   clearOverlay();
+  const list = targets().filter((el) => svg.contains(el) && !isHidden(el));
+  if (list.length > 1) {
+    const boxes = list.map((el) => boxRoot(el)).filter(Boolean);
+    if (boxes.length) {
+      const x = Math.min(...boxes.map((b) => b.x));
+      const y = Math.min(...boxes.map((b) => b.y));
+      const r = Math.max(...boxes.map((b) => b.x + b.w));
+      const btm = Math.max(...boxes.map((b) => b.y + b.h));
+      const s = Math.max(vb().width / 135, 8);
+      const g = make("g", { "data-editor-overlay": "1", "pointer-events": "none" });
+      g.append(make("rect", {
+        x, y, width: Math.max(r - x, 2), height: Math.max(btm - y, 2),
+        fill: "none", stroke: "#c9a54a", "stroke-width": Math.max(vb().width / 420, 2),
+        "stroke-dasharray": `${s / 2} ${s / 3}`,
+      }));
+      svg.append(g);
+    }
+  }
   if (!selected || isHidden(selected)) return;
   const b = boxRoot(selected);
   if (!b || !Number.isFinite(b.x) || (b.w === 0 && b.h === 0)) return;
@@ -439,7 +512,20 @@ function pointerDown(e) {
     select(null);
     return;
   }
+  if (e.shiftKey) {
+    addToMulti(el);
+    return;
+  }
+  if (multiMode) {
+    toggleMulti(el);
+    return;
+  }
   if (el === svg || isHidden(el)) return;
+  if (isLocked(el)) {
+    status("هذا العنصر مقفول. ألغِ القفل من لوحة التعديل أولًا.");
+    return;
+  }
+  if (multi.size > 1) select(el);
   e.preventDefault();
   select(el);
   const old = snap(),
@@ -471,6 +557,19 @@ function pointerMove(e) {
     dy = pt.y - d.pt.y;
   if (Math.hypot(dx, dy) < 1 && !d.moved) return;
   d.moved = true;
+  let nx = dx,
+    ny = dy;
+  if (snapOn && !d.handle) {
+    const b = boxRoot(d.el);
+    if (b) {
+      const cx = vb().width / 2,
+        cy = vb().height / 2;
+      if (Math.abs(b.x + b.w / 2 + nx - cx) <= 4) nx = cx - (b.x + b.w / 2);
+      else nx = Math.round(nx / 20) * 20;
+      if (Math.abs(b.y + b.h / 2 + ny - cy) <= 4) ny = cy - (b.y + b.h / 2);
+      else ny = Math.round(ny / 20) * 20;
+    }
+  }
   if (d.handle) {
     let bw = d.end.x - d.origin.x,
       bh = d.end.y - d.origin.y;
@@ -491,7 +590,7 @@ function pointerMove(e) {
         ")",
       d.base,
     );
-  } else transform(d.el, "translate(" + dx + " " + dy + ")", d.base);
+  } else transform(d.el, "translate(" + nx + " " + ny + ")", d.base);
   outline();
 }
 function pointerEnd(e) {
@@ -553,14 +652,165 @@ function scale(f) {
     );
   }, "تم تغيير الحجم");
 }
-function toggle() {
-  mutate(
-    (el) =>
-      isHidden(el)
-        ? el.removeAttribute("display")
-        : el.setAttribute("display", "none"),
-    "تم تغيير الظهور",
+function translateList(list, dx, dy) {
+  list.forEach((el) =>
+    transform(el, `translate(${dx} ${dy})`, el.getAttribute("transform") || ""),
   );
+}
+function groupSelected() {
+  const list = targets().filter((el) => svg.contains(el) && !isHidden(el));
+  if (list.length < 2) {
+    status("حدد عنصرين أو أكثر لتجميها.");
+    return;
+  }
+  before();
+  const g = make("g", { "data-name": "مجموعة" });
+  list.forEach((el) => {
+    const p = el.parentNode;
+    if (!p) return;
+    p.removeChild(el);
+    g.appendChild(el);
+  });
+  svg.append(g);
+  tagEditable(g);
+  select(g);
+  changed("تم تجميع العناصر. استخدم فك التجميع للعودة.");
+}
+function ungroupSelected() {
+  if (!selected || selected.tagName.toLowerCase() !== "g") {
+    status("حدد مجموعة لتفك تجميعها.");
+    return;
+  }
+  const kids = [...selected.childNodes].filter(
+    (n) => n.nodeType === 1 && n.hasAttribute("data-edit-id"),
+  );
+  if (!kids.length) {
+    status("لا توجد عناصر قابلة للتفكيك داخل المجموعة.");
+    return;
+  }
+  before();
+  const parent = selected.parentNode;
+  kids.forEach((k) => parent.insertBefore(k, selected));
+  selected.remove();
+  select(kids[0]);
+  changed("تم فك التجميع.");
+}
+function alignSelected(mode) {
+  const list = targets();
+  if (!list.length) return;
+  const boxes = list.map((el) => ({ el, b: boxRoot(el) })).filter((x) => x.b);
+  if (!boxes.length) return;
+  const minX = Math.min(...boxes.map((x) => x.b.x));
+  const maxX = Math.max(...boxes.map((x) => x.b.x + x.b.w));
+  const minY = Math.min(...boxes.map((x) => x.b.y));
+  const maxY = Math.max(...boxes.map((x) => x.b.y + x.b.h));
+  let tx = 0, ty = 0;
+  if (mode === "left") tx = minX;
+  else if (mode === "center") tx = (minX + maxX) / 2;
+  else if (mode === "right") tx = maxX;
+  else if (mode === "top") ty = minY;
+  else if (mode === "middle") ty = (minY + maxY) / 2;
+  else if (mode === "bottom") ty = maxY;
+  before();
+  boxes.forEach(({ el, b }) => {
+    const dx = (mode === "left" || mode === "center" || mode === "right"
+      ? (mode === "left" ? minX : mode === "right" ? maxX - b.w : (minX + maxX) / 2 - b.w / 2)
+      : 0) - b.x;
+    const dy = (mode === "top" || mode === "middle" || mode === "bottom"
+      ? (mode === "top" ? minY : mode === "bottom" ? maxY - b.h : (minY + maxY) / 2 - b.h / 2)
+      : 0) - b.y;
+    if (dx || dy) transform(el, `translate(${dx} ${dy})`, el.getAttribute("transform") || "");
+  });
+  changed("تم محاذاة العناصر.");
+}
+function distributeSelected() {
+  const list = targets();
+  if (list.length < 3) {
+    status("حدد ثلاثة عناصر أو أكثر للتوزيع.");
+    return;
+  }
+  const boxes = list.map((el) => ({ el, b: boxRoot(el) })).filter((x) => x.b);
+  if (boxes.length < 3) return;
+  const byX = [...boxes].sort((a, b) => a.b.x - b.b.x);
+  const byY = [...boxes].sort((a, b) => a.b.y - b.b.y);
+  const gapX = (Math.max(...byX.map((x) => x.b.x + x.b.w)) - Math.min(...byX.map((x) => x.b.x)) - byX.reduce((s, x) => s + x.b.w, 0)) / (byX.length - 1);
+  const gapY = (Math.max(...byY.map((x) => x.b.y + x.b.h)) - Math.min(...byY.map((x) => x.b.y)) - byY.reduce((s, x) => s + x.b.h, 0)) / (byY.length - 1);
+  let cx = Math.min(...byX.map((x) => x.b.x));
+  let cy = Math.min(...byY.map((x) => x.b.y));
+  const tx = new Map(), ty = new Map();
+  byX.forEach((x) => { tx.set(x.el, cx); cx += x.b.w + gapX; });
+  byY.forEach((x) => { ty.set(x.el, cy); cy += x.b.h + gapY; });
+  before();
+  boxes.forEach(({ el, b }) => {
+    const dx = (tx.get(el) ?? b.x) - b.x;
+    const dy = (ty.get(el) ?? b.y) - b.y;
+    if (dx || dy) transform(el, `translate(${dx} ${dy})`, el.getAttribute("transform") || "");
+  });
+  changed("تم توزيع العناصر بالتساوي.");
+}
+function lockSelected() {
+  const list = targets();
+  if (!list.length) return;
+  const allLocked = list.every(isLocked);
+  before();
+  list.forEach((el) => {
+    if (allLocked) el.removeAttribute("data-lock");
+    else el.setAttribute("data-lock", "true");
+  });
+  changed(allLocked ? "تم إلغاء قفل العناصر." : "تم قفل العناصر.");
+}
+function cloneEditable(el) {
+  const c = el.cloneNode(true);
+  c.querySelectorAll("[data-edit-id]").forEach((n) => {
+    n.removeAttribute("data-edit-id");
+    n.removeAttribute("id");
+    tagEditable(n);
+  });
+  c.removeAttribute("data-edit-id");
+  c.removeAttribute("id");
+  tagEditable(c);
+  return c;
+}
+function duplicateSelected() {
+  const list = targets();
+  if (!list.length) return;
+  before();
+  const dx = vb().width * 0.03, dy = vb().height * 0.03;
+  const clones = list.map((el) => {
+    const c = cloneEditable(el);
+    el.parentNode?.appendChild(c);
+    transform(c, `translate(${dx} ${dy})`, c.getAttribute("transform") || "");
+    return c;
+  });
+  select(clones[0]);
+  changed("تم نسخ العناصر المحددة.");
+}
+function deleteSelected() {
+  const list = targets();
+  if (!list.length) return;
+  before();
+  list.forEach((el) => el.remove());
+  multi.clear();
+  selected = null;
+  changed("تم حذف العناصر المحددة. التراجع متاح.");
+}
+function nudgeSelected(dx, dy) {
+  const list = targets();
+  if (!list.length) return;
+  before();
+  translateList(list, dx, dy);
+  changed("تم تحريك العناصر.");
+}
+function toggle() {
+  const list = targets();
+  if (!list.length) return;
+  before();
+  list.forEach((el) =>
+    isHidden(el)
+      ? el.removeAttribute("display")
+      : el.setAttribute("display", "none"),
+  );
+  changed("تم تغيير الظهور");
 }
 function add(el, behind = false) {
   before();
@@ -775,30 +1025,90 @@ $("lower").onclick = () =>
   mutate((el) => {
     el.parentNode.prepend(el);
   }, "تم إرجاع العنصر");
-$("delete").onclick = () => {
-  if (!selected) return;
-  before();
-  selected.remove();
-  selected = null;
-  changed("تم حذف العنصر. التراجع متاح.");
-};
-$("duplicate").onclick = () => {
-  if (!selected) return;
-  before();
-  const e = selected.cloneNode(true);
-  for (const n of [e, ...e.querySelectorAll("[data-edit-id]")]) {
-    n.removeAttribute("data-edit-id");
-    n.removeAttribute("id");
-    tagEditable(n);
+$("delete").onclick = deleteSelected;
+$("duplicate").onclick = duplicateSelected;
+$("multiGroup").onclick = groupSelected;
+$("multiUngroup").onclick = ungroupSelected;
+$("multiLock").onclick = lockSelected;
+$("multiDuplicate").onclick = duplicateSelected;
+$("multiDelete").onclick = deleteSelected;
+$("multiAlign").onclick = () => alignSelected($("alignMode").value);
+$("multiDistribute").onclick = distributeSelected;
+$("multiToggle").onclick = () => {
+  if (!multiMode) {
+    multi.clear();
+    selected = null;
   }
-  selected.parentNode.append(e);
-  transform(
-    e,
-    "translate(" + vb().width * 0.03 + " " + vb().height * 0.03 + ")",
-  );
-  select(e);
-  changed("تم نسخ العنصر");
+  multiMode = !multiMode;
+  $("multiToggle").classList.toggle("active", multiMode);
+  status(multiMode ? "تحديد متعدد نشط: اضغط/انقر على العناصر لإضافتها أو إزالتها." : "تحديد متعدد مغلق.");
 };
+$("snapToggle").onclick = () => {
+  snapOn = !snapOn;
+  $("snapToggle").classList.toggle("active", snapOn);
+  status(snapOn ? "التقاط التشغيل مفعّل (شبكة 20 ومركز الصفحة)." : "التقاط التشغيل معطّل.");
+};
+$("rulersToggle").onclick = () => {
+  rulersOn = !rulersOn;
+  $("rulers").classList.toggle("hide", !rulersOn);
+  $("rulersToggle").classList.toggle("active", rulersOn);
+  status(rulersOn ? "المساطر مفعّلة." : "المساطر معطّلة.");
+};
+$("versionBtn").onclick = () => {
+  renderVersions();
+  $("versionDialog").classList.remove("hide");
+};
+$("closeVersions").onclick = () => $("versionDialog").classList.add("hide");
+$("saveVersion").onclick = () => {
+  versions.push({ xml: serialize(), label: `إصدار ${versions.length + 1}`, date: new Date().toISOString() });
+  if (versions.length > 20) versions.shift();
+  renderVersions();
+  status("تم حفظ إصدار محلي للرجوع إليه.");
+};
+$("versionList").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-version]");
+  if (!btn) return;
+  const v = versions[Number(btn.dataset.version)];
+  if (!v) return;
+  before();
+  restore(v);
+  changed("تمت استعادة الإصدار المختار. التراجع متاح.");
+  $("versionDialog").classList.add("hide");
+});
+function renderVersions() {
+  const list = $("versionList");
+  list.replaceChildren();
+  if (!versions.length) {
+    const p = document.createElement("p");
+    p.className = "mini";
+    p.textContent = "لا توجد إصدارات محفوظة بعد.";
+    list.append(p);
+    return;
+  }
+  versions.slice().reverse().forEach((v, i) => {
+    const row = document.createElement("div");
+    row.className = "version-item";
+    const info = document.createElement("div");
+    info.innerHTML = `<b>${v.label}</b><small>${new Date(v.date).toLocaleString("ar-EG")}</small>`;
+    const actions = document.createElement("div");
+    actions.className = "row";
+    const restore = document.createElement("button");
+    restore.textContent = "استعادة";
+    restore.dataset.version = String(versions.length - 1 - i);
+    restore.onclick = () => {};
+    const del = document.createElement("button");
+    del.textContent = "حذف";
+    del.className = "ghost";
+    del.onclick = () => {
+      versions.splice(Number(restore.dataset.version), 1);
+      renderVersions();
+      status("تم حذف الإصدار.");
+    };
+    actions.append(restore, del);
+    row.append(info, actions);
+    list.append(row);
+  });
+}
 $("addText").onclick = () => {
   const v = vb(),
     t = make("text", {
@@ -914,7 +1224,27 @@ document.addEventListener("keydown", (e) => {
   )
     return;
   if (e.key === "Escape") select(null);
-  if (e.key === "Delete" && selected) $("delete").click();
+  if (e.key === "Delete") deleteSelected();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    duplicateSelected();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "g") {
+    e.preventDefault();
+    if (e.shiftKey) ungroupSelected();
+    else groupSelected();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+    e.preventDefault();
+    select(editable()[0] || null);
+  }
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+    e.preventDefault();
+    const step = e.shiftKey ? 10 : 1;
+    const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+    const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+    nudgeSelected(dx, dy);
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
     if (e.shiftKey) redo();

@@ -105,10 +105,18 @@
 
       <div class="stage-col">
         <div class="stage-bar">
+          <button id="multiToggle" class="ghost">تحديد متعدد</button>
+          <button id="snapToggle" class="ghost active">التقاط</button>
+          <button id="rulersToggle" class="ghost active">مساطر</button>
+          <button id="versionBtn" class="ghost">إصدارات</button>
           <span id="dimensionsTop"></span>
-          <span>اسحب العنصر بعد تحديده · دعم اللمس</span>
+          <span>Shift/تحديد متعدد للعناصر · اسحب العنصر بعد تحديده · دعم اللمس</span>
         </div>
         <div class="stage-shell">
+          <div id="rulers" class="rulers" aria-hidden="true">
+            <div class="ruler-h"><span>0</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+            <div class="ruler-v"><span>0</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+          </div>
           <div class="stage" id="preview"></div>
         </div>
         <div class="stage-bar">
@@ -191,6 +199,25 @@
             <button id="duplicate">نسخ</button>
             <button id="delete" class="danger">حذف</button>
           </div>
+          <div id="multiBar" class="row hide" style="margin-top:7px">
+            <button id="multiGroup">تجميع</button>
+            <button id="multiUngroup">فك تجميع</button>
+            <button id="multiLock">قفل/إلغاء</button>
+            <button id="multiDuplicate">نسخ الكل</button>
+            <button id="multiDelete" class="danger">حذف الكل</button>
+          </div>
+          <div class="row" style="margin-top:7px">
+            <select id="alignMode" aria-label="اتجاه المحاذاة">
+              <option value="left">يسار</option>
+              <option value="center">وسط</option>
+              <option value="right">يمين</option>
+              <option value="top">أعلى</option>
+              <option value="middle">منتصف</option>
+              <option value="bottom">أسفل</option>
+            </select>
+            <button id="multiAlign">محاذاة</button>
+            <button id="multiDistribute">توزيع</button>
+          </div>
         </div>
         <p class="mini">اضغط على شعار لاستبداله أو حذفه. اسحب المربع عند زاوية التحديد لتغيير الحجم.</p>
         <div class="mini-box">
@@ -201,6 +228,19 @@
     </div>
 
     <div id="status" class="status" role="status">اختر عنصراً للبدء.</div>
+<div id="versionDialog" class="modal hide" role="dialog" aria-modal="true" aria-label="إصدارات المشروع">
+          <div class="modal-box">
+            <div class="modal-head">
+              <h3>إصدارات المشروع</h3>
+              <button id="closeVersions" class="ghost">إغلاق</button>
+            </div>
+            <p class="mini">احفظ لقطة حالية للرجوع إليها لاحقاً. الإصدارات محلية في المتصفح فقط.</p>
+            <div class="row">
+              <button id="saveVersion" class="primary">حفظ إصدار حالي</button>
+            </div>
+            <div id="versionList" class="version-list"></div>
+          </div>
+        </div>
     <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/avif" class="file-control">
 <input id="importFile" type="file" accept=".mediapack,application/zip" class="file-control">
 <input id="relinkInput" type="file" accept="image/*" multiple class="file-control">
