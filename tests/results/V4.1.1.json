@@ -1,6 +1,6 @@
 {
   "suite": "MEDIA STUDIO OS V4.1.1",
-  "generatedAt": "2026-12-19T10:02:43.152Z",
+  "generatedAt": "2026-12-19T10:33:02.350Z",
   "total": 6,
   "passed": 6,
   "failed": 0,
@@ -8,32 +8,32 @@
     {
       "name": "V4.1.1 build: filtered catalogs/assets and shared engine",
       "status": "pass",
-      "ms": 208
+      "ms": 214
     },
     {
       "name": "V4.1.1 offline reload + cache isolation across builds",
       "status": "pass",
-      "ms": 7322
+      "ms": 7818
     },
     {
       "name": "V4.1.1 lost/corrupted settings restores snapshot and blocks when no snapshot",
       "status": "pass",
-      "ms": 9417
+      "ms": 9488
     },
     {
       "name": "V4.1.1 engine/build update and browser restart preserve projects",
       "status": "pass",
-      "ms": 17264
+      "ms": 17310
     },
     {
       "name": "V4.1.1 same-origin namespace/cache collision is blocked",
       "status": "pass",
-      "ms": 2872
+      "ms": 2913
     },
     {
       "name": "V4.1.1 old project import between builds",
       "status": "pass",
-      "ms": 12737
+      "ms": 12277
     }
   ]
 }

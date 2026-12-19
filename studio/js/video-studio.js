@@ -269,7 +269,7 @@
     const isVertical = state.height > state.width;
     const maxW = q === "high" ? 1920 : q === "medium" ? 1280 : 854;
     const maxH = q === "high" ? (isVertical ? 1920 : 1080) : q === "medium" ? (isVertical ? 1440 : 720) : (isVertical ? 960 : 480);
-    const scale = Math.min(maxW / Math.max(1, state.width), maxH / Math.max(1, state.height));
+    const scale = Math.min(1, maxW / Math.max(1, state.width), maxH / Math.max(1, state.height));
     return {
       w: Math.max(2, Math.round(state.width * scale)),
       h: Math.max(2, Math.round(state.height * scale))
@@ -334,10 +334,37 @@
     state.raf = requestAnimationFrame(() => tickLoop(record, rec, finish));
   }
 
+  function readTimeline() {
+    const duration = Number(state.duration) || 0;
+    const start = Math.max(0, Math.min(duration, Number($("vidStart").value) || 0));
+    const endRaw = Number($("vidEnd").value);
+    const end = Math.max(0, Math.min(duration, Number.isFinite(endRaw) ? endRaw : duration));
+    if (duration <= 0) return { ok: false, start, end, error: "فيديو غير صالح أو بلا مدة." };
+    if (end <= start + 0.2) return { ok: false, start, end, error: "مدة القص أقل من 0.2 ثانية." };
+    return { ok: true, start, end, error: "" };
+  }
+
+  function canExport() {
+    return !!state.file && Number(state.duration) > 0 && Number(state.width) > 0 && Number(state.height) > 0 && !!window.MediaRecorder;
+  }
+
   function runTimeline(record) {
     return new Promise((resolve) => {
-      const start = Math.max(0, Number($("vidStart").value) || 0);
-      const end = Math.max(start + 0.2, Math.min(state.duration, Number($("vidEnd").value) || state.duration));
+      const timeline = readTimeline();
+      if (!timeline.ok) {
+        U.toast(timeline.error, "warn");
+        $("vidStatus").textContent = timeline.error;
+        setBusy(false);
+        return false;
+      }
+      if (record && !window.MediaRecorder) {
+        U.toast("المتصفح لا يدعم تسجيل الفيديو.", "warn");
+        $("vidStatus").textContent = "المتصفح لا يدعم التسجيل.";
+        setBusy(false);
+        return false;
+      }
+      const start = timeline.start;
+      const end = timeline.end;
       const intro = Math.max(0, Math.min(60, Number($("vidIntro").value) || 0));
       const outro = Math.max(0, Math.min(60, Number($("vidOutro").value) || 0));
       const segDur = Math.max(0.2, end - start);
@@ -442,25 +469,36 @@
     if (!file) return;
     if (!file.type.startsWith("video/")) return U.toast("اختر ملف فيديو صالحاً.", "warn");
     resetVideoObjectURL();
+    resetVideoObjectURL();
     state.file = file;
     state.url = URL.createObjectURL(file);
     const v = video();
     v.src = state.url;
     v.load();
     $("vidStatus").textContent = "جاري قراءة الفيديو…";
-    await new Promise((resolve) => {
-      const done = () => resolve();
-      v.addEventListener("loadedmetadata", done, { once: true });
-      v.addEventListener("error", done, { once: true });
-      setTimeout(done, 8000);
+    const loaded = await new Promise((resolve) => {
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+      v.addEventListener("loadedmetadata", () => done(true), { once: true });
+      v.addEventListener("error", () => done(false), { once: true });
+      setTimeout(() => done(false), 8000);
     });
     state.duration = isFinite(v.duration) ? v.duration : 0;
     state.width = v.videoWidth || 0;
     state.height = v.videoHeight || 0;
+    if (!loaded || state.duration <= 0 || state.width <= 0 || state.height <= 0) {
+      resetVideoObjectURL();
+      $("vidStatus").textContent = "تعذر قراءة الفيديو، اختر ملفاً صالحاً.";
+      U.toast("تعذر قراءة الفيديو، اختر ملفاً صالحاً.", "warn");
+      if ($("vidFile")) $("vidFile").value = "";
+      return;
+    }
     $("vidStart").max = String(state.duration);
     $("vidEnd").max = String(state.duration);
-    $("vidStart").value = "0";
-    $("vidEnd").value = String(Math.max(0, state.duration - 0.2));
     $("vidStart").value = "0";
     $("vidEnd").value = String(Math.max(0, state.duration - 0.2));
     $("vidMeta").textContent = `${state.width}×${state.height} · ${state.duration.toFixed(2)} ثانية`;
@@ -515,18 +553,22 @@
     $("vidFile").addEventListener("change", (e) => loadFile(e.target.files[0]));
     $("vidPreview").addEventListener("click", async () => {
       if (!state.file) return U.toast("اختر فيديو أولاً.", "warn");
+      if (!Number(state.duration) || !Number(state.width) || !Number(state.height)) return U.toast("الفيديو غير جاهز للمعاينة.", "warn");
       await document.fonts.ready;
       setBusy(true, "جاري المعاينة…");
-      await runTimeline(false);
+      const ok = await runTimeline(false);
+      if (!ok) setBusy(false);
     });
     $("vidExport").addEventListener("click", async () => {
       if (!state.file) return U.toast("اختر فيديو أولاً.", "warn");
+      if (!canExport()) return U.toast("الفيديو غير جاهز للتصدير.", "warn");
       await document.fonts.ready;
       state.mime = pickMime();
       updateMimeInfo();
       setBusy(true, "جاري التسجيل…");
       try {
-        await runTimeline(true);
+        const ok = await runTimeline(true);
+        if (!ok) setBusy(false);
       } catch (e) {
         $("vidStatus").textContent = "تعذر التصدير: " + e.message;
         setBusy(false);
@@ -543,5 +585,5 @@
     updateMimeInfo();
   }
 
-  window.MediaPackVideo = { init, getState: () => state };
+  window.MediaPackVideo = { init, getState: () => state, readTimeline, canExport, pickMime, targetSize, bitrate };
 })();
