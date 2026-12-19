@@ -101,3 +101,13 @@ python3 -m http.server 8765
 - تصحيحات الاختبار موثّقة: إحداثيات جذرية للمحاذاة، اسم عنصر مفرد، وتوسيع التحديد بعد Undo.
 - القيود: الإصدارات في الذاكرة فقط، المساطر نسبية، اللمس emulation لا جهاز حقيقي.
 - V4.3 لم يبدأ بعد.
+
+## V4.3 — Shell / design system foundation (مكتمل 6/6)
+
+- أُضيف وصول light/dark/system مع حفظ وتطبيق قبل التحميل، وCSS variables داكنة، وtransition محترم لـ`prefers-reduced-motion`.
+- أُضيف قائمة سياقية للكانڤاس (نسخ/حذف/تجميع/فك/محاذاة) مع اختيار العنصر بالضغط يمين.
+- أُضيف نافذة اختصارات ونافذة تشخيص تقني منفصلة (وضع/شاشة/SW/تخزين تقديري).
+- أُزيلت نصوص IndexedDB/OPFS/cache/namespace من الواجهة العادية، وأُصلح overflow 22px على 390px.
+- `tests/run-v43.js` 6/6: theme persistence/reload، shortcuts/diagnostics، context menu duplicate، responsive 390px، reduced motion/Cairo/RTL، dark contrast.
+- القيود: أساس Shell لا شريحة موحّدة لكل مكوّنات الاستوديوهات؛ التباين الشامل/الأجهزة الحقيقية/تثبيت PWA باقي.
+- V4.4 (استوديو الصور/الوسائط) لم يبدأ بعد.

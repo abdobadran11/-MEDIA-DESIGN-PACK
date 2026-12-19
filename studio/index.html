@@ -8,6 +8,15 @@
 <meta name="author" content="BADRAN TECH">
 <meta name="description" content="MEDIA STUDIO OS من BADRAN TECH: مكتبة 60 قالباً و21 إطاراً، محرر تصميم، استوديو صور، طباعة، فيديو، هويات متعددة، وتخزين محلي بالكامل.">
 <title>MEDIA STUDIO OS | BADRAN TECH</title>
+<script>
+  try {
+    var t = localStorage.getItem("ms.theme.v1");
+    if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+  } catch (e) {
+    document.documentElement.dataset.theme = "light";
+  }
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -36,6 +45,9 @@
     </nav>
     <div class="top-status">
       <span id="topStatus" class="pill">جاري التحميل…</span>
+      <button id="themeBtn" class="ghost">الوضع الداكن</button>
+      <button id="shortcutsBtn" class="ghost">الاختصارات</button>
+      <button id="diagBtn" class="ghost">التشخيص</button>
       <button id="btnStorage" class="ghost">التخزين</button>
     </div>
   </div>
@@ -222,12 +234,35 @@
         <p class="mini">اضغط على شعار لاستبداله أو حذفه. اسحب المربع عند زاوية التحديد لتغيير الحجم.</p>
         <div class="mini-box">
           <b>مشروعك محلي</b>
-          <p class="mini" style="margin:6px 0 0">التوقيت التلقائي يُحفظ في IndexedDB/OPFS. استخدم .mediapack لنقل المشروع إلى جهاز آخر.</p>
+          <p class="mini" style="margin:6px 0 0">يحفظ استكمال العمل تلقائياً على هذا الجهاز. استخدم .mediapack لنقل المشروع إلى جهاز آخر.</p>
         </div>
       </aside>
     </div>
 
     <div id="status" class="status" role="status">اختر عنصراً للبدء.</div>
+<div id="canvasMenu" class="context-menu hide" role="menu" aria-label="خيارات العنصر">
+      <button data-cmd="duplicate">نسخ</button>
+      <button data-cmd="delete" class="danger">حذف</button>
+      <button data-cmd="group">تجميع</button>
+      <button data-cmd="ungroup">فك تجميع</button>
+      <button data-cmd="center">محاذاة إلى الوسط</button>
+    </div>
+<div id="shortcutsDialog" class="modal hide" role="dialog" aria-modal="true" aria-label="اختصارات لوحة المفاتيح">
+          <div class="modal-box">
+            <div class="modal-head"><h3>اختصارات لوحة المفاتيح</h3><button id="closeShortcuts" class="ghost">إغلاق</button></div>
+            <div class="two">
+              <div><b>تحرير</b><p class="mini">Ctrl/⌘+Z تراجع · Ctrl/⌘+Shift+Z إعادة · Ctrl+D نسخ · Ctrl+G تجميع · Ctrl+Shift+G فك تجميع · Delete حذف · Esc إلغاء</p></div>
+              <div><b>تحديد وتحريك</b><p class="mini">Shift+click يوسّع التحديد · أسهم تحريك بمقدار 1 · Shift+أسهم 10 · Space/لمس للسحب</p></div>
+            </div>
+            <p class="mini">هذه الاختصارات تعمل داخل المحرر فقط، ولا تُنشئ أي عرض دفع.</p>
+          </div>
+        </div>
+<div id="diagDialog" class="modal hide" role="dialog" aria-modal="true" aria-label="تشخيص تقني">
+          <div class="modal-box">
+            <div class="modal-head"><h3>معلومات التشخيص</h3><button id="closeDiag" class="ghost">إغلاق</button></div>
+            <div id="diagContent" class="mini">جاري قراءة المعلومات…</div>
+          </div>
+        </div>
 <div id="versionDialog" class="modal hide" role="dialog" aria-modal="true" aria-label="إصدارات المشروع">
           <div class="modal-box">
             <div class="modal-head">
@@ -376,7 +411,7 @@
         </div>
         <div class="mini-box">
           <b>حفظ المحلي</b>
-          <p class="mini" style="margin:6px 0 0">يُحفظ المستند في المتصفح (IndexedDB) دون إرسال.</p>
+          <p class="mini" style="margin:6px 0 0">يُحفظ المستند على هذا الجهاز دون إرسال إلى أي خادم.</p>
           <button id="printSave" style="margin-top:8px">حفظ المستند</button>
         </div>
       </aside>
@@ -551,7 +586,7 @@
         <input id="identityImportFile" type="file" accept="application/json,.json" class="file-control">
         <p class="mini" style="margin:10px 0 0">
           يتم استيراد الهوية كهوية جديدة دائماً دون تعديل هوية موجودة. الهوية تتضمن الشعار (data URI)
-          والألوان والخط والإطار، وتُحفظ محلياً في IndexedDB. الشعار الخارجي يُوثّق حقوقه عند إضافته.
+          والألوان والخط والإطار، وتُحفظ على هذا الجهاز. الشعار الخارجي يُوثّق حقوقه عند إضافته.
         </p>
       </section>
     </div>
@@ -562,7 +597,7 @@
     <div class="studio-head">
       <div>
         <h2>التخزين والمشاريع</h2>
-        <p class="muted" style="margin:2px 0 0">مشاريعك ووسائطها على الجهاز (IndexedDB/OPFS) مع عرض المساحة وإدارتها واستكمال العمل تلقائياً.</p>
+        <p class="muted" style="margin:2px 0 0">مشاريعك ووسائطها محلياً على الجهاز مع عرض المساحة وإدارتها واستكمال العمل تلقائياً.</p>
       </div>
       <span class="pill" id="storageMode">Local</span>
     </div>

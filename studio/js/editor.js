@@ -221,6 +221,19 @@ function initSvg() {
   svg.addEventListener("pointerup", pointerEnd);
   svg.addEventListener("pointercancel", pointerEnd);
   svg.addEventListener("lostpointercapture", pointerEnd);
+  svg.addEventListener("contextmenu", onCanvasContextMenu);
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest("#canvasMenu")) $("canvasMenu").classList.add("hide");
+  });
+  $("canvasMenu").addEventListener("click", (e) => {
+    const cmd = e.target.closest("[data-cmd]")?.dataset.cmd;
+    $("canvasMenu").classList.add("hide");
+    if (cmd === "duplicate") duplicateSelected();
+    else if (cmd === "delete") deleteSelected();
+    else if (cmd === "group") groupSelected();
+    else if (cmd === "ungroup") ungroupSelected();
+    else if (cmd === "center") alignSelected("center");
+  });
 }
 function openTemplate(i, keepDraft = false) {
   current = i;
@@ -503,6 +516,19 @@ function rootPoint(x, y) {
 }
 function transform(el, part, base = el.getAttribute("transform") || "") {
   el.setAttribute("transform", part + " " + base);
+}
+function onCanvasContextMenu(e) {
+  e.preventDefault();
+  const el = e.target.closest("[data-edit-id]");
+  if (el) select(el);
+  if (!selected) {
+    select(null);
+    return;
+  }
+  const m = $("canvasMenu");
+  m.classList.remove("hide");
+  m.style.left = `${Math.min(e.clientX, window.innerWidth - 210)}px`;
+  m.style.top = `${Math.min(e.clientY, window.innerHeight - 190)}px`;
 }
 function pointerDown(e) {
   if (e.button !== undefined && e.button !== 0) return;

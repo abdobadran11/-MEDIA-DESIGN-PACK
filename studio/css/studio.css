@@ -679,3 +679,60 @@ pre { background: #0b1b33; color: #e6edf7; padding: 14px; border-radius: 10px; o
   .ruler-h { font-size: 9px; }
   .version-item { align-items: flex-start; flex-direction: column; }
 }
+
+/* V4.3 design system: themes, motion, context menu, diagnostics */
+:root[data-theme="dark"] {
+  --bg: #090e17;
+  --white: #111a26;
+  --ink: #e8eef7;
+  --muted: #9dafc2;
+  --line: #263447;
+  --ok-bg: #10251c;
+  --warn-bg: #2a2113;
+  --shadow: 0 10px 30px #0008;
+}
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] .side,
+:root[data-theme="dark"] .inspector,
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .modal-box,
+:root[data-theme="dark"] .print-preview,
+:root[data-theme="dark"] .stage-shell { background: var(--white); color: var(--ink); }
+:root[data-theme="dark"] .topbar { background: #050b16; }
+:root[data-theme="dark"] .thumb-wrap,
+:root[data-theme="dark"] .project-item img,
+:root[data-theme="dark"] .preview-box { background: #0b111b; }
+:root[data-theme="dark"] input:not([type=color]):not([type=range]):not([type=checkbox]):not([type=file]),
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea { background: #0b111b; color: var(--ink); border-color: #33435a; }
+button, .card, .side, .inspector, .modal-box, .project-item { transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease; }
+.context-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 190px;
+  padding: 6px;
+  display: grid;
+  gap: 4px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.context-menu.hide { display: none; }
+.context-menu button { text-align: start; border: 0; background: transparent; padding: 8px 10px; }
+.context-menu button:hover { background: #e9eef5; }
+.context-menu .danger { color: var(--danger); }
+.modal-box { max-height: 88vh; overflow: auto; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (max-width: 620px) {
+  .top-status { width: 100%; }
+  .top-status { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .top-status .ghost { flex: 1 1 30%; }
+}

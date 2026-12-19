@@ -308,7 +308,55 @@ async function openProjectPicker() {
   U.toast("اختر مشروعاً ثم اضغط “فتح”.", "ok");
 }
 
+const THEME_KEY = "ms.theme.v1";
+function themePref() {
+  try { return localStorage.getItem(THEME_KEY) || "system"; } catch (_) { return "system"; }
+}
+function applyTheme(pref) {
+  const dark = pref === "dark" || (pref === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const btn = $("themeBtn");
+  if (btn) btn.textContent = dark ? "الوضع الفاتح" : "الوضع الداكن";
+}
+function bindTheme() {
+  const btn = $("themeBtn");
+  if (!btn) return;
+  const render = () => applyTheme(themePref());
+  render();
+  btn.onclick = () => {
+    const pref = themePref();
+    const next = pref === "light" ? "dark" : pref === "dark" ? "system" : "light";
+    try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+    applyTheme(next);
+    if (next === "system" && matchMedia("(prefers-color-scheme: dark)") && matchMedia("(prefers-color-scheme: dark)").addEventListener) {
+      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+    }
+  };
+}
+function bindShortcutsAndDiag() {
+  $("shortcutsBtn").onclick = () => $("shortcutsDialog").classList.remove("hide");
+  $("closeShortcuts").onclick = () => $("shortcutsDialog").classList.add("hide");
+  $("diagBtn").onclick = async () => {
+    $("diagDialog").classList.remove("hide");
+    let storage = "غير متاح";
+    try {
+      const est = await navigator.storage.estimate();
+      storage = `${U.fmtBytes(est.usage || 0)} من ${U.fmtBytes(est.quota || 0)}`;
+    } catch (_) {}
+    const sw = navigator.serviceWorker?.controller ? "مُفعّل" : "بلا تحكّم صفحي";
+    $("diagContent").innerHTML = `
+      الوضع: ${document.documentElement.dataset.theme} · الاتجاه: ${document.documentElement.dir}<br>
+      الشاشة: ${window.innerWidth}×${window.innerHeight} · تقليل الحركة: ${matchMedia("(prefers-reduced-motion: reduce)").matches ? "نعم" : "لا"}<br>
+      Service Worker: ${sw} · التخزين التقديري: ${storage}<br>
+      الإصدار: V4.3 shell · المحرك: V3/V4.1
+    `;
+  };
+  $("closeDiag").onclick = () => $("diagDialog").classList.add("hide");
+}
+
 function bindChrome() {
+  bindTheme();
+  bindShortcutsAndDiag();
   document.querySelectorAll("#tabs button").forEach((b) => {
     b.onclick = () => showTab(b.dataset.tab);
   });

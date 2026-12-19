@@ -1,0 +1,36 @@
+{
+  "results": [
+    {
+      "name": "theme toggles, persists, and follows the chosen mode",
+      "status": "pass",
+      "ms": 4759
+    },
+    {
+      "name": "shortcuts and diagnostics dialogs open and close",
+      "status": "pass",
+      "ms": 3339
+    },
+    {
+      "name": "canvas context menu duplicates a selected element",
+      "status": "pass",
+      "ms": 8313
+    },
+    {
+      "name": "responsive layout avoids horizontal overflow on a phone viewport",
+      "status": "pass",
+      "ms": 2243
+    },
+    {
+      "name": "reduced motion and Cairo/RTL design tokens are active",
+      "status": "pass",
+      "ms": 3160
+    },
+    {
+      "name": "dark theme changes key surfaces and keeps readable contrast",
+      "status": "pass",
+      "ms": 3043
+    }
+  ],
+  "passed": 6,
+  "failed": 0
+}
