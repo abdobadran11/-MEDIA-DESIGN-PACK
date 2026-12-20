@@ -60,3 +60,9 @@ with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
   if f.is_file() and 'downloads' not in f.relative_to(out).parts:z.write(f,'الحزمة_الإعلامية_60_V2/'+f.relative_to(out).as_posix())
 with zipfile.ZipFile(zpath) as z:assert z.testzip() is None
 print('Ready:',len(jobs),'rendered files, archive',zpath.stat().st_size)
+
+# Stage the independent local-browser media restoration tool; do not add it to the catalog ZIP.
+restore=out/'restore';restore.mkdir(exist_ok=True)
+for name in ['index.html','app.js']:
+ shutil.copy(root/'restore'/name, restore/name)
+subprocess.run(['node',str(root/'restore'/'check.cjs')],check=True)
