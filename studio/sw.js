@@ -32,6 +32,7 @@ const ASSETS = [
 let ACTIVE_CACHE = null;
 let ACTIVE_PREFIX = null;
 let PARENT_ASSETS = false;
+let CONFIG_OK = false;
 
 async function readConfig() {
   try {
@@ -54,12 +55,14 @@ async function readConfig() {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cfg = await readConfig();
-    // Installation may continue with a provisional default cache so a bad
-    // settings file does not strand the previous worker; activation below
-    // refuses to purge anything when settings cannot be validated.
-    ACTIVE_CACHE = cfg.ok ? cfg.cacheName : DEFAULT_CONFIG.serviceWorker.cacheName;
-    ACTIVE_PREFIX = cfg.ok ? cfg.cachePrefix : DEFAULT_CONFIG.serviceWorker.cachePrefix;
-    PARENT_ASSETS = cfg.ok ? cfg.parentAssets : false;
+    // Never install into the default cache or another institution's cache
+    // when settings are incomplete/invalid: fail installation instead of
+    // activating a worker that could read, write, or purge shared caches.
+    if (!cfg.ok) throw new Error('invalid service-worker cache settings');
+    CONFIG_OK = true;
+    ACTIVE_CACHE = cfg.cacheName;
+    ACTIVE_PREFIX = cfg.cachePrefix;
+    PARENT_ASSETS = cfg.parentAssets;
     const cache = await caches.open(ACTIVE_CACHE);
     await cache.addAll(ASSETS);
     await self.skipWaiting();
@@ -69,44 +72,69 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const cfg = await readConfig();
-    ACTIVE_CACHE = cfg.ok ? cfg.cacheName : DEFAULT_CONFIG.serviceWorker.cacheName;
-    ACTIVE_PREFIX = cfg.ok ? cfg.cachePrefix : DEFAULT_CONFIG.serviceWorker.cachePrefix;
-    PARENT_ASSETS = cfg.ok ? cfg.parentAssets : false;
-    if (cfg.ok) {
-      const keys = await caches.keys();
-      // Remove only this app's own cache generations; never touch other apps on the origin.
-      await Promise.all(keys.filter((k) => k !== ACTIVE_CACHE && k.startsWith(ACTIVE_PREFIX)).map((k) => caches.delete(k)));
+    if (!cfg.ok) {
+      CONFIG_OK = false;
+      // Do not purge or claim with unvalidated settings; keep the previous
+      // worker/cache state intact instead of touching another institution.
+      throw new Error('invalid service-worker cache settings');
     }
+    CONFIG_OK = true;
+    ACTIVE_CACHE = cfg.cacheName;
+    ACTIVE_PREFIX = cfg.cachePrefix;
+    PARENT_ASSETS = cfg.parentAssets;
+    const keys = await caches.keys();
+    // Remove only this app's own cache generations; never touch other apps on the origin.
+    await Promise.all(keys.filter((k) => k !== ACTIVE_CACHE && k.startsWith(ACTIVE_PREFIX)).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
 
-self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
+async function handleFetch(event, req) {
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) return fetch(req);
   // Keep the worker scoped to this app directory even if registration is broad.
   const appScope = new URL("./", self.location.href).pathname;
   const parentRoot = new URL("../", self.location.href).pathname;
   const rootCatalog = url.pathname === "/parts.json" || url.pathname.startsWith("/pack/") || url.pathname === "/preview.jpg";
-  if (!url.pathname.startsWith(appScope) && !(PARENT_ASSETS && url.pathname.startsWith(parentRoot)) && !rootCatalog) return;
+  if (!url.pathname.startsWith(appScope) && !(PARENT_ASSETS && url.pathname.startsWith(parentRoot)) && !rootCatalog) return fetch(req);
+  const cache = await caches.open(ACTIVE_CACHE || DEFAULT_CONFIG.serviceWorker.cacheName);
+  const hit = await cache.match(req, { ignoreSearch: true });
+  if (hit) {
+    if (ASSETS.some((a) => a === './' || a === './index.html' || a.includes('part-') || a === '../parts.json')) {
+      fetch(req).then((r) => { if (r && r.ok) cache.put(req, r.clone()); }).catch(() => {});
+    }
+    return hit;
+  }
+  try {
+    const res = await fetch(req);
+    if (res && res.ok) cache.put(req, res.clone());
+    return res;
+  } catch (e) {
+    if (req.mode === 'navigate') return cache.match('./index.html');
+    return new Response('Offline', { status: 503, statusText: 'Offline' });
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  // CONFIG_OK is module state: after a browser restart the worker is reloaded
+  // and starts false. Re-read the deployment config before serving anything,
+  // and refuse if it is still incomplete/invalid, rather than trusting a stale
+  // in-memory flag or touching another institution's cache.
   event.respondWith((async () => {
-    const cache = await caches.open(ACTIVE_CACHE || DEFAULT_CONFIG.serviceWorker.cacheName);
-    const hit = await cache.match(req, { ignoreSearch: true });
-    if (hit) {
-      if (ASSETS.some((a) => a === './' || a === './index.html' || a.includes('part-') || a === '../parts.json')) {
-        fetch(req).then((r) => { if (r && r.ok) cache.put(req, r.clone()); }).catch(() => {});
+    if (!CONFIG_OK) {
+      const cfg = await readConfig();
+      if (!cfg.ok) {
+        // No valid deployment config: refuse to answer from any cache, including
+        // a default/shared one, rather than leaking another institution's bytes.
+        return new Response('Offline', { status: 503, statusText: 'Offline' });
       }
-      return hit;
+      CONFIG_OK = true;
+      ACTIVE_CACHE = cfg.cacheName;
+      ACTIVE_PREFIX = cfg.cachePrefix;
+      PARENT_ASSETS = cfg.parentAssets;
     }
-    try {
-      const res = await fetch(req);
-      if (res && res.ok) cache.put(req, res.clone());
-      return res;
-    } catch (e) {
-      if (req.mode === 'navigate') return cache.match('./index.html');
-      return new Response('Offline', { status: 503, statusText: 'Offline' });
-    }
+    return handleFetch(event, req);
   })());
 });

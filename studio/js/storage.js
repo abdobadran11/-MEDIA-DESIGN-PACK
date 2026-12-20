@@ -211,32 +211,50 @@ function mediaStem(file) {
 
 // Recover media that still exists in OPFS but whose project/media records lost
 // file/storage (older builds, partial writes, or a corrupted metadata record).
-// Never guess when multiple files match; require an exact id/extension or a
-// size/SHA-256 match so an orphan cannot be attached to the wrong project asset.
+// Exact id/extension is identity; without SHA-256 we never use size alone to
+// pick a non-exact file. When a hash exists it must match; a hash mismatch on
+// the exact name is not enough to attach the wrong bytes.
 async function findOpfsMediaFile(projectId, media) {
   const files = await opfsMediaFiles(projectId);
   if (!files.length) return null;
   const stem = safePart(media.id, 'media');
   const ext = extForType(media.type, media.name);
-  const exact = files.find((f) => mediaStem(f) === stem && f.toLowerCase().endsWith(`.${ext}`));
-  if (exact) return exact;
+  const sha = media.sha256 ? String(media.sha256).toLowerCase() : null;
+  const size = media.size ? Number(media.size) : null;
 
-  const sameStem = files.filter((f) => mediaStem(f) === stem);
-  if (sameStem.length === 1) {
-    const file = await opfsReadFile(projectId, sameStem[0]);
-    if (!file) return null;
-    if (media.size && file.size !== media.size) return null;
-    if (media.sha256 && ((await sha256Hex(file)) !== media.sha256)) return null;
-    return sameStem[0];
+  const inspect = async (name) => {
+    const file = await opfsReadFile(projectId, name);
+    if (!file) return false;
+    if (size && file.size !== size) return false;
+    if (!sha) return 'unknown';
+    return (await sha256Hex(file)) === sha;
+  };
+
+  const exact = files.find((f) => mediaStem(f) === stem && f.toLowerCase().endsWith(`.${ext}`));
+  if (exact) {
+    const state = await inspect(exact);
+    if (state === true) return exact;
+    if (sha) {
+      // The exact name may be stale; if exactly one other file has the
+      // recorded hash, that is the authoritative asset.
+      const matches = [];
+      for (const f of files) {
+        if (f === exact) continue;
+        if ((await inspect(f)) === true) matches.push(f);
+      }
+      return matches.length ? matches[0] : null;
+    }
+    // No hash: exact id/extension is still identity; accept only when size
+    // agrees or is unknown, never by a bare size match elsewhere.
+    return state === 'unknown' ? exact : null;
   }
 
+  // No exact id/extension: size alone is not sufficient evidence. Require a
+  // SHA-256 match, and reject ambiguity rather than guessing.
+  if (!sha) return null;
   const matches = [];
   for (const f of files) {
-    const file = await opfsReadFile(projectId, f);
-    if (!file) continue;
-    if (media.size && file.size !== media.size) continue;
-    if (media.sha256 && ((await sha256Hex(file)) !== media.sha256)) continue;
-    matches.push(f);
+    if ((await inspect(f)) === true) matches.push(f);
   }
   return matches.length === 1 ? matches[0] : null;
 }
@@ -245,8 +263,29 @@ async function recoverProjectOpfsMedia(projectId) {
   if (!opfsOK) return { recovered: 0, project: null };
   const project = await getProject(projectId);
   if (!project) return { recovered: 0, project: null };
-  const updates = new Map();
+
+  // Media keys are projectId::mediaId. Collapse duplicate ids before touching
+  // either store so recovery can never write the same key twice or leave a
+  // project record containing duplicate media identities.
+  const seen = new Set();
+  const uniqueMedia = [];
+  const duplicateIds = new Set();
   for (const m of project.media || []) {
+    if (!m || !m.id) continue;
+    if (seen.has(m.id)) {
+      duplicateIds.add(m.id);
+      continue;
+    }
+    seen.add(m.id);
+    uniqueMedia.push(m);
+  }
+  const dedupedProject = duplicateIds.size ? { ...project, media: uniqueMedia } : project;
+  if (duplicateIds.size) {
+    await tx(PROJECT_STORE, 'readwrite', (s) => s.put(dedupedProject));
+  }
+
+  const updates = new Map();
+  for (const m of dedupedProject.media || []) {
     if (!m || !m.id) continue;
     if (m.storage === 'idb') continue;
     if (m.storage === 'opfs' && m.file) continue;
@@ -261,10 +300,10 @@ async function recoverProjectOpfsMedia(projectId) {
     if (!match) continue;
     updates.set(m.id, { file: match, storage: 'opfs' });
   }
-  if (!updates.size) return { recovered: 0, project };
+  if (!updates.size) return { recovered: 0, project: dedupedProject, duplicateIds: [...duplicateIds] };
   const updated = {
-    ...project,
-    media: (project.media || []).map((m) => updates.has(m.id) ? { ...m, ...updates.get(m.id) } : m)
+    ...dedupedProject,
+    media: dedupedProject.media.map((m) => updates.has(m.id) ? { ...m, ...updates.get(m.id) } : m)
   };
   await tx(PROJECT_STORE, 'readwrite', (s) => s.put(updated));
   for (const [id, patch] of updates) {
@@ -272,7 +311,7 @@ async function recoverProjectOpfsMedia(projectId) {
     const base = existing || updated.media.find((m) => m.id === id) || {};
     await putMediaRecord(projectId, { ...base, ...patch, blob: undefined });
   }
-  return { recovered: updates.size, project: updated };
+  return { recovered: updates.size, project: updated, duplicateIds: [...duplicateIds] };
 }
 
 async function putMediaRecord(projectId, media) {

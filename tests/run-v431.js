@@ -268,6 +268,140 @@ async function main() {
       }
     });
 
+    await test('OPFS recovery dedupes duplicate media ids before writing keys', async () => {
+      const { ctx, p, errors } = await newPage();
+      const id = 'v431-opfs-dupes-' + Date.now().toString(36);
+      try {
+        await open(p);
+        await makeSyntheticProject(p, id, 'dup-base');
+        const result = await p.evaluate(async (id) => {
+          const ST = window.MediaPackStorage;
+          await ST.initStorage();
+          const open = () => new Promise((resolve, reject) => {
+            const req = indexedDB.open('mediapack-studio');
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          const db = await open();
+          const project = await new Promise((resolve, reject) => {
+            const t = db.transaction('projects', 'readonly');
+            const r = t.objectStore('projects').get(id);
+            r.onsuccess = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+          });
+          project.media.push({ ...project.media[0], name: 'duplicate.png' });
+          await new Promise((resolve, reject) => {
+            const t = db.transaction('projects', 'readwrite');
+            t.objectStore('projects').put(project);
+            t.oncomplete = () => resolve();
+            t.onerror = () => reject(t.error);
+          });
+          db.close();
+
+          const full = await ST.loadProjectAssets(id);
+          const stored = await ST.getProject(id);
+          const db2 = await open();
+          const mediaCount = await new Promise((resolve, reject) => {
+            const t = db2.transaction('media', 'readonly');
+            const r = t.objectStore('media').index('projectId').count(id);
+            r.onsuccess = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+          });
+          db2.close();
+          const texts = [];
+          for (const m of full?.media || []) texts.push(m.blob ? await m.blob.text() : null);
+          return {
+            ids: stored.media.map((m) => m.id),
+            unique: new Set(stored.media.map((m) => m.id)).size,
+            fullCount: full?.media?.length || 0,
+            texts,
+            mediaCount
+          };
+        }, id);
+        assert.deepStrictEqual(result.ids, ['m1'], 'duplicate media ids remained in the project record');
+        assert.strictEqual(result.unique, 1, 'duplicate media ids were not collapsed');
+        assert.strictEqual(result.fullCount, 1, 'duplicate media entries leaked into assets');
+        assert.strictEqual(result.mediaCount, 1, 'duplicate media store keys were written');
+        assert.strictEqual(result.texts[0], 'synthetic-dup-base');
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        await p.evaluate(async (id) => { await window.MediaPackStorage.deleteProject(id); }, id).catch(() => {});
+        await ctx.close();
+      }
+    });
+
+    await test('OPFS recovery refuses a size-only match without SHA-256', async () => {
+      const { ctx, p, errors } = await newPage();
+      const id = 'v431-opfs-size-only-' + Date.now().toString(36);
+      try {
+        await open(p);
+        await makeSyntheticProject(p, id, 'size-only');
+        const result = await p.evaluate(async (id) => {
+          const ST = window.MediaPackStorage;
+          await ST.initStorage();
+          const open = () => new Promise((resolve, reject) => {
+            const req = indexedDB.open('mediapack-studio');
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          const db = await open();
+          const project = await new Promise((resolve, reject) => {
+            const t = db.transaction('projects', 'readonly');
+            const r = t.objectStore('projects').get(id);
+            r.onsuccess = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+          });
+          const media = project.media[0];
+          const size = media.size;
+          const root = await navigator.storage.getDirectory();
+          const projects = await root.getDirectoryHandle('projects');
+          const pd = await projects.getDirectoryHandle(id);
+          const md = await pd.getDirectoryHandle('media');
+          await md.removeEntry('m1.png');
+          const fh = await md.getFileHandle('copy-same.png', { create: true });
+          const writable = await fh.createWritable();
+          await writable.write(new Blob(['X'.repeat(size)], { type: 'image/png' }));
+          await writable.close();
+
+          project.media = [{ ...media, file: null, storage: null, sha256: null }];
+          await new Promise((resolve, reject) => {
+            const t = db.transaction('projects', 'readwrite');
+            t.objectStore('projects').put(project);
+            t.oncomplete = () => resolve();
+            t.onerror = () => reject(t.error);
+          });
+          const allMedia = await new Promise((resolve, reject) => {
+            const r = db.transaction('media', 'readonly').objectStore('media').getAll();
+            r.onsuccess = () => resolve(r.result || []);
+            r.onerror = () => reject(r.error);
+          });
+          await new Promise((resolve, reject) => {
+            const t = db.transaction('media', 'readwrite');
+            for (const m of allMedia) {
+              if (m.projectId === id) {
+                const { file, storage, sha256, blob, ...rest } = m;
+                t.objectStore('media').put(rest);
+              }
+            }
+            t.oncomplete = () => resolve();
+            t.onerror = () => reject(t.error);
+          });
+          db.close();
+
+          const full = await ST.loadProjectAssets(id);
+          const texts = [];
+          for (const m of full?.media || []) texts.push(m.blob ? await m.blob.text() : null);
+          return { count: full?.media?.length || 0, texts };
+        }, id);
+        assert.strictEqual(result.count, 0, 'size-only fallback restored a non-matching OPFS file');
+        assert.ok(!result.texts.some((t) => typeof t === 'string' && t.startsWith('XXX')), 'wrong bytes were recovered');
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        await p.evaluate(async (id) => { await window.MediaPackStorage.deleteProject(id); }, id).catch(() => {});
+        await ctx.close();
+      }
+    });
+
     await test('empty and incomplete settings are rejected even when JSON is valid', async () => {
       const buildDir = path.join(DIST, 'v431-config-empty');
       fs.rmSync(buildDir, { recursive: true, force: true });
@@ -330,13 +464,64 @@ async function main() {
           const own = await caches.open('media-studio-os-badran-v5');
           await own.put('/keep-own.txt', new Response('own'));
           const reg = await navigator.serviceWorker.register('./sw.js');
-          await navigator.serviceWorker.ready;
-          await new Promise((r) => setTimeout(r, 700));
-          return { keys: (await caches.keys()).sort(), active: !!reg.active };
+          await new Promise((r) => setTimeout(r, 900));
+          return { keys: (await caches.keys()).sort(), active: !!reg.active, installing: !!reg.installing };
         });
-        assert.ok(result.active, 'service worker did not activate');
+        assert.ok(!result.active, 'invalid settings activated a service worker');
         assert.ok(result.keys.includes('media-studio-os-example-v5'), 'another institution cache was deleted during activation');
         assert.ok(result.keys.includes('media-studio-os-badran-v5'), 'this app cache was deleted during activation');
+        await p.evaluate(async () => {
+          for (const k of ['media-studio-os-example-v5', 'media-studio-os-badran-v5', 'media-studio-os-v4.1']) await caches.delete(k);
+        });
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        fs.rmSync(buildDir, { recursive: true, force: true });
+        await ctx.close();
+      }
+    });
+
+    await test('invalid SW settings do not create or use the default/shared cache', async () => {
+      const buildDir = path.join(DIST, 'v431-sw-shared');
+      fs.rmSync(buildDir, { recursive: true, force: true });
+      fs.cpSync(BADRAN_DIR, buildDir, { recursive: true });
+      fs.writeFileSync(path.join(buildDir, 'studio/white-label.config.json'), '{"schemaVersion":1,"slug":"v431-sw-shared"}\n', 'utf8');
+      const url = `${BASE}/dist/v431-sw-shared/studio/index.html`;
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+      const p = await ctx.newPage();
+      const errors = [];
+      p.on('pageerror', (e) => errors.push(e.message));
+      try {
+        await p.goto(url, { waitUntil: 'networkidle' });
+        await p.waitForTimeout(1200);
+        const result = await p.evaluate(async () => {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+          const defaultCache = await caches.open('media-studio-os-v4.1');
+          await defaultCache.put('/keep-default.txt', new Response('default'));
+          const other = await caches.open('media-studio-os-example-v5');
+          await other.put('/keep-other.txt', new Response('other'));
+          const own = await caches.open('media-studio-os-badran-v5');
+          await own.put('/keep-own.txt', new Response('own'));
+          const reg = await navigator.serviceWorker.register('./sw.js');
+          await new Promise((r) => setTimeout(r, 900));
+          const indexUrl = new URL('./index.html', location.href).href;
+          const defaultIndex = await (await caches.open('media-studio-os-v4.1')).match(indexUrl);
+          const otherSentinel = await (await caches.open('media-studio-os-example-v5')).match('/keep-other.txt');
+          const ownSentinel = await (await caches.open('media-studio-os-badran-v5')).match('/keep-own.txt');
+          return {
+            active: !!reg.active,
+            keys: (await caches.keys()).sort(),
+            defaultIndex: !!defaultIndex,
+            otherSentinel: !!otherSentinel,
+            ownSentinel: !!ownSentinel
+          };
+        });
+        assert.ok(!result.active, 'incomplete settings activated a service worker');
+        assert.strictEqual(result.defaultIndex, false, 'invalid SW wrote into the default/shared cache');
+        assert.ok(result.otherSentinel, 'another institution cache sentinel was lost');
+        assert.ok(result.ownSentinel, 'this app cache sentinel was lost');
+        assert.ok(result.keys.includes('media-studio-os-example-v5'), 'another institution cache disappeared');
+        assert.ok(result.keys.includes('media-studio-os-badran-v5'), 'this app cache disappeared');
         await p.evaluate(async () => {
           for (const k of ['media-studio-os-example-v5', 'media-studio-os-badran-v5', 'media-studio-os-v4.1']) await caches.delete(k);
         });

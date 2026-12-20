@@ -3,44 +3,59 @@
     {
       "name": "OPFS media survives a full page reload",
       "status": "pass",
-      "ms": 3409
+      "ms": 3467
     },
     {
       "name": "version history persists per project and is isolated",
       "status": "pass",
-      "ms": 6626
+      "ms": 6082
     },
     {
       "name": "missing institutional settings block storage instead of opening default",
       "status": "pass",
-      "ms": 2774
+      "ms": 2783
     },
     {
       "name": "settings snapshot restores the same institutional namespace",
       "status": "pass",
-      "ms": 2784
+      "ms": 2856
     },
     {
       "name": "OPFS media recovers when project/media records lack file/storage",
       "status": "pass",
-      "ms": 1855
+      "ms": 1960
+    },
+    {
+      "name": "OPFS recovery dedupes duplicate media ids before writing keys",
+      "status": "pass",
+      "ms": 1943
+    },
+    {
+      "name": "OPFS recovery refuses a size-only match without SHA-256",
+      "status": "pass",
+      "ms": 1975
     },
     {
       "name": "empty and incomplete settings are rejected even when JSON is valid",
       "status": "pass",
-      "ms": 5159
+      "ms": 5117
     },
     {
       "name": "invalid service-worker config does not delete another institution cache during activation",
       "status": "pass",
-      "ms": 3074
+      "ms": 3001
+    },
+    {
+      "name": "invalid SW settings do not create or use the default/shared cache",
+      "status": "pass",
+      "ms": 2994
     },
     {
       "name": "service-worker purge prefixes are isolated per deployment",
       "status": "pass",
-      "ms": 0
+      "ms": 1
     }
   ],
-  "passed": 8,
+  "passed": 11,
   "failed": 0
 }

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "engineSha256": "5d47f53b7b2d3f92bcb0122a3edae991357b66596f3ce9ec902aa4551bc996fa",
+  "engineSha256": "053939a24d77ebe4cef60bad9a3cca1d8a929ce7069f88169cb5301bc7dabadb",
   "builds": [
     {
       "slug": "badran-tech",
       "name": "MEDIA STUDIO OS",
       "engineVersion": "5.0.0-white-label",
-      "engineSha256": "5d47f53b7b2d3f92bcb0122a3edae991357b66596f3ce9ec902aa4551bc996fa",
-      "buildId": "a933495bca2573833146",
+      "engineSha256": "053939a24d77ebe4cef60bad9a3cca1d8a929ce7069f88169cb5301bc7dabadb",
+      "buildId": "12f7e38a4c62c4545c94",
       "storageNamespace": "badran-tech",
       "cacheName": "media-studio-os-badran-v5",
       "cachePrefix": "media-studio-os-badran-",
@@ -116,8 +116,8 @@
       "slug": "example-institute",
       "name": "مؤسسة النموذج",
       "engineVersion": "5.0.0-white-label",
-      "engineSha256": "5d47f53b7b2d3f92bcb0122a3edae991357b66596f3ce9ec902aa4551bc996fa",
-      "buildId": "730e61f8b93136dfcca0",
+      "engineSha256": "053939a24d77ebe4cef60bad9a3cca1d8a929ce7069f88169cb5301bc7dabadb",
+      "buildId": "dcaced683039f34c1193",
       "storageNamespace": "example-institute",
       "cacheName": "media-studio-os-example-v5",
       "cachePrefix": "media-studio-os-example-",

@@ -312,6 +312,19 @@ function configs(slug) {
       const p1 = await c1.newPage();
       await open(p1, BADRAN);
       const restartProject = await makeProject(p1, 'V411 إعادة تشغيل المتصفح');
+      // Let the new worker finish install/activate before the profile is
+      // reused; otherwise the next launch can briefly control with an empty
+      // precache and report Offline even though the app itself is healthy.
+      await p1.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg?.active) {
+          const cfg = await fetch('white-label.config.json', { cache: 'no-store' }).then((r) => r.json());
+          const cache = await caches.open(cfg.serviceWorker.cacheName);
+          await cache.match('./index.html');
+        }
+        await new Promise((r) => setTimeout(r, 300));
+      });
       await c1.close();
 
       const c2 = await launch();
