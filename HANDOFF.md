@@ -80,7 +80,7 @@ python3 -m http.server 8765
 
 ## V4.1.1 — Hardening (مكتمل للمراجعة)
 
-- أُضيف `tests/run-v411.js` (6/6) + `tests/results/V4.1.1.json`: فحص بناء/فصل كتالوج وأصول/extra، offline لثلاثة تطبيقات مع controller، فقدان/تلف إعدادات مع snapshot وحجب بدونه، تحديث engine/build مع حفظ المشروع وإعادة تشغيل persistent profile، تعارض namespace/cache على نفس الأصل، واستيراد مشروع قديم بين بنى.
+- أُضيف `tests/run-v411.js` (8/8) + `tests/results/V4.1.1.json`: فحص بناء/فصل كتالوج وأصول/extra، offline لثلاثة تطبيقات مع controller، فقدان/تلف إعدادات مع snapshot وحجب بدونه، تحديث engine/build مع حفظ المشروع وإعادة تشغيل persistent profile، تعارض namespace/cache على نفس الأصل، واستيراد مشروع قديم بين بنى.
 - `studio/js/white-label.js`: snapshot per-path + `strictConfig` + registry per-origin؛ الحجب قبل `ST.initStorage` عند تعارض/فقدان بلا snapshot.
 - `studio/js/app.js`: عرض رسالة حجب صحيحة، toast عند الاستعادة، وتجنّب افتتاح `default`.
 - `studio/js/storage.js`: namespace مع حجب، وإصلاح إنشاء stores/index.

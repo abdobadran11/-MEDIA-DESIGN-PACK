@@ -148,7 +148,7 @@
 الخدمة: `python3 -m http.server 8765` من جذر المستودع؛ التطبيقات `dist/<slug>/studio/index.html` و`/studio/index.html`.
 الفرع: `develop/v4-local-studio` — غير مدمج/منشور.
 الأمر: `NODE_PATH=/tmp/pwtest/node_modules node tests/run-v411.js` (الاختبار يبني `dist/` أولاً).
-النتيجة: **6/6 passed** — النتائج الآلية في `tests/results/V4.1.1.json`.
+النتيجة: **8/8 passed** — النتائج الآلية في `tests/results/V4.1.1.json`.
 الإصدارات المرجعية بعد التغييرات: V4.1 **9/9**، White-Label **5/5**، V4.1.1 **8/8**.
 
 | # | الاختبار | النتيجة | الدليل/الإجراء |

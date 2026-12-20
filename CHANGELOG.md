@@ -68,7 +68,7 @@
 ## [Unreleased] — V4.1.1 — Hardening: isolation, offline, updates, filtered catalogs
 
 ### أضيف
-- `tests/run-v411.js` + `tests/results/V4.1.1.json` (6/6): فحص بناء/فصل كتالوج، offline بين ثلاثة تطبيقات، فقدان/تلف إعدادات، تحديث/إعادة تشغيل، تعارض أسماء، استيراد مشروع قديم.
+- `tests/run-v411.js` + `tests/results/V4.1.1.json` (8/8): فحص بناء/فصل كتالوج، offline بين ثلاثة تطبيقات، فقدان/تلف إعدادات، تحديث/إعادة تشغيل، تعارض أسماء، استيراد مشروع قديم.
 - snapshot إعدادات محفوظ per-path في `localStorage` + `strictConfig` + سجل per-origin لتعارض slug/namespace/cache؛ حجب التشغيل بدل افتتاح `default` عند فقدان/تلف بدون snapshot.
 - precache لـ`preview.jpg` وخطوط Cairo، و`parentAssets` للبناء لملفات الكتالوج في الجذر الأب؛ بادرة كاش افتراضية خاصة `media-studio-os-default-` لعدم حذف كاش المؤسسات.
 - بناء يفصل السجلات/الأصول/extra في `parts.json`/`pack/` ويكتب `catalog-manifest.json`، بدل نسخ الكتالوج الكامل لكل نسخة.
