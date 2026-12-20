@@ -33,6 +33,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install Pillow
+        run: python3 -m pip install Pillow
+
       - name: Build isolated preview
         run: python3 tools/build-white-label.py --dist preview/v5.0-rc
 

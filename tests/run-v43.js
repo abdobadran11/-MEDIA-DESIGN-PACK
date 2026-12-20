@@ -115,6 +115,7 @@ async function main() {
         assert.ok((await p.locator('#shortcutsDialog').getAttribute('class')).includes('hide'));
         await p.click('#diagBtn');
         assert.ok(!(await p.locator('#diagDialog').getAttribute('class')).includes('hide'));
+        await p.waitForFunction(() => (document.querySelector('#diagContent')?.textContent || '').length > 30, null, { timeout: 5000 });
         const text = await p.textContent('#diagContent');
         assert.ok(text.length > 30);
         await p.click('#closeDiag');
