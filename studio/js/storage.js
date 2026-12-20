@@ -168,6 +168,113 @@ async function opfsDeleteProject(projectId) {
   } catch (_) { /* ignore */ }
 }
 
+async function sha256Hex(blob) {
+  const buf = await blob.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function opfsReadFile(projectId, name) {
+  if (!opfsOK || !opfsRoot) return null;
+  try {
+    const root = await opfsRoot.getDirectoryHandle('projects');
+    const pd = await root.getDirectoryHandle(projectId);
+    const md = await pd.getDirectoryHandle('media');
+    const fh = await md.getFileHandle(name);
+    return await fh.getFile();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function opfsMediaFiles(projectId) {
+  if (!opfsOK || !opfsRoot) return [];
+  try {
+    const root = await opfsRoot.getDirectoryHandle('projects');
+    const pd = await root.getDirectoryHandle(projectId);
+    const md = await pd.getDirectoryHandle('media');
+    const files = [];
+    for await (const [name, handle] of md.entries()) {
+      if (handle.kind === 'file') files.push(name);
+    }
+    return files.sort();
+  } catch (_) {
+    return [];
+  }
+}
+
+function mediaStem(file) {
+  const base = String(file || '').split('/').pop() || '';
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(0, dot) : base;
+}
+
+// Recover media that still exists in OPFS but whose project/media records lost
+// file/storage (older builds, partial writes, or a corrupted metadata record).
+// Never guess when multiple files match; require an exact id/extension or a
+// size/SHA-256 match so an orphan cannot be attached to the wrong project asset.
+async function findOpfsMediaFile(projectId, media) {
+  const files = await opfsMediaFiles(projectId);
+  if (!files.length) return null;
+  const stem = safePart(media.id, 'media');
+  const ext = extForType(media.type, media.name);
+  const exact = files.find((f) => mediaStem(f) === stem && f.toLowerCase().endsWith(`.${ext}`));
+  if (exact) return exact;
+
+  const sameStem = files.filter((f) => mediaStem(f) === stem);
+  if (sameStem.length === 1) {
+    const file = await opfsReadFile(projectId, sameStem[0]);
+    if (!file) return null;
+    if (media.size && file.size !== media.size) return null;
+    if (media.sha256 && ((await sha256Hex(file)) !== media.sha256)) return null;
+    return sameStem[0];
+  }
+
+  const matches = [];
+  for (const f of files) {
+    const file = await opfsReadFile(projectId, f);
+    if (!file) continue;
+    if (media.size && file.size !== media.size) continue;
+    if (media.sha256 && ((await sha256Hex(file)) !== media.sha256)) continue;
+    matches.push(f);
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
+
+async function recoverProjectOpfsMedia(projectId) {
+  if (!opfsOK) return { recovered: 0, project: null };
+  const project = await getProject(projectId);
+  if (!project) return { recovered: 0, project: null };
+  const updates = new Map();
+  for (const m of project.media || []) {
+    if (!m || !m.id) continue;
+    if (m.storage === 'idb') continue;
+    if (m.storage === 'opfs' && m.file) continue;
+    if (m.file && m.storage !== 'opfs') {
+      const existing = await opfsReadMedia(projectId, m);
+      if (existing) {
+        updates.set(m.id, { file: m.file, storage: 'opfs' });
+        continue;
+      }
+    }
+    const match = await findOpfsMediaFile(projectId, m);
+    if (!match) continue;
+    updates.set(m.id, { file: match, storage: 'opfs' });
+  }
+  if (!updates.size) return { recovered: 0, project };
+  const updated = {
+    ...project,
+    media: (project.media || []).map((m) => updates.has(m.id) ? { ...m, ...updates.get(m.id) } : m)
+  };
+  await tx(PROJECT_STORE, 'readwrite', (s) => s.put(updated));
+  for (const [id, patch] of updates) {
+    const existing = await loadMediaRecord(projectId, id);
+    const base = existing || updated.media.find((m) => m.id === id) || {};
+    await putMediaRecord(projectId, { ...base, ...patch, blob: undefined });
+  }
+  return { recovered: updates.size, project: updated };
+}
+
 async function putMediaRecord(projectId, media) {
   if (!isIDB()) {
     memory.media.set(mediaKey(projectId, media.id), { ...media, projectId });
@@ -238,7 +345,10 @@ async function getProject(id) {
 }
 
 async function loadProjectAssets(id) {
-  const project = await getProject(id);
+  const initial = await getProject(id);
+  if (!initial) return null;
+  const recovered = await recoverProjectOpfsMedia(id);
+  const project = recovered.project || await getProject(id);
   if (!project) return null;
   const media = [];
   for (const m of project.media || []) {
@@ -417,10 +527,12 @@ async function deleteProjectVersions(projectId) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { initStorage, listProjects, getProject, loadProjectAssets,
     deleteProject, clearProjectMedia, copyProject, renameProject, storageInfo, requestPersistent, saveMeta, loadMeta,
-    saveProject: saveProjectRecord, saveProjectVersions, loadProjectVersions, deleteProjectVersions };
+    saveProject: saveProjectRecord, saveProjectVersions, loadProjectVersions, deleteProjectVersions,
+    recoverProjectOpfsMedia };
 }
 window.MediaPackStorage = {
   initStorage, listProjects, getProject, loadProjectAssets,
   deleteProject, clearProjectMedia, copyProject, renameProject, storageInfo, requestPersistent, saveMeta, loadMeta,
-  saveProject: saveProjectRecord, saveProjectVersions, loadProjectVersions, deleteProjectVersions
+  saveProject: saveProjectRecord, saveProjectVersions, loadProjectVersions, deleteProjectVersions,
+  recoverProjectOpfsMedia
 };

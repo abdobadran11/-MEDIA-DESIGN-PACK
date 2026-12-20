@@ -18,6 +18,8 @@ const ROOT = path.resolve(__dirname, '..');
 const BASE = 'http://127.0.0.1:8765';
 const DEFAULT = `${BASE}/studio/index.html`;
 const BADRAN = `${BASE}/dist/badran-tech/studio/index.html`;
+const DIST = path.join(ROOT, 'dist');
+const BADRAN_DIR = path.join(DIST, 'badran-tech');
 const OUT = path.join(ROOT, 'tests/results');
 fs.mkdirSync(OUT, { recursive: true });
 const results = [];
@@ -203,6 +205,144 @@ async function main() {
         assert.strictEqual(state.dbName, 'mediapack-studio-badran-tech');
         assert.ok(errors.length === 0, errors.join(' | '));
       } finally {
+        await ctx.close();
+      }
+    });
+
+    await test('OPFS media recovers when project/media records lack file/storage', async () => {
+      const { ctx, p, errors } = await newPage();
+      const id = 'v431-opfs-recover-' + Date.now().toString(36);
+      try {
+        await open(p);
+        await makeSyntheticProject(p, id, 'opfs-recover');
+        const recovered = await p.evaluate(async (id) => {
+          const ST = window.MediaPackStorage;
+          await ST.initStorage();
+          const db = await new Promise((resolve, reject) => {
+            const req = indexedDB.open('mediapack-studio');
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(['projects', 'media'], 'readwrite');
+            const getProject = tx.objectStore('projects').get(id);
+            getProject.onsuccess = () => {
+              const project = getProject.result;
+              if (project) project.media = (project.media || []).map((m) => {
+                const { file, storage, ...rest } = m;
+                return rest;
+              });
+              tx.objectStore('projects').put(project);
+            };
+            const allMedia = tx.objectStore('media').getAll();
+            allMedia.onsuccess = () => {
+              for (const m of allMedia.result || []) {
+                if (m.projectId === id) {
+                  const { file, storage, ...rest } = m;
+                  tx.objectStore('media').put(rest);
+                }
+              }
+            };
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+          });
+          db.close();
+          const full = await ST.loadProjectAssets(id);
+          const m = full?.media?.[0];
+          return {
+            found: !!full,
+            text: m?.blob ? await m.blob.text() : null,
+            file: m?.file,
+            storage: m?.storage
+          };
+        }, id);
+        assert.ok(recovered.found, 'project disappeared after metadata recovery');
+        assert.strictEqual(recovered.text, 'synthetic-opfs-recover');
+        assert.ok(recovered.file, 'OPFS file reference was not restored');
+        assert.strictEqual(recovered.storage, 'opfs');
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        await p.evaluate(async (id) => { await window.MediaPackStorage.deleteProject(id); }, id).catch(() => {});
+        await ctx.close();
+      }
+    });
+
+    await test('empty and incomplete settings are rejected even when JSON is valid', async () => {
+      const buildDir = path.join(DIST, 'v431-config-empty');
+      fs.rmSync(buildDir, { recursive: true, force: true });
+      fs.cpSync(BADRAN_DIR, buildDir, { recursive: true });
+      fs.writeFileSync(path.join(buildDir, 'studio/white-label.config.json'), '{}\n', 'utf8');
+      const { ctx, p, errors } = await newPage();
+      const partialDir = path.join(DIST, 'v431-config-partial');
+      try {
+        await p.goto(`${BASE}/dist/v431-config-empty/studio/index.html`, { waitUntil: 'networkidle' });
+        await p.waitForTimeout(1800);
+        const empty = await p.evaluate(async () => ({
+          status: window.MediaPackWhiteLabel?.getConfigStatus?.(),
+          bootHidden: document.getElementById('boot')?.classList.contains('hide'),
+          dbs: ((await indexedDB.databases()) || []).map((d) => d.name)
+        }));
+        assert.strictEqual(empty.status, 'missing');
+        assert.ok(!empty.bootHidden, 'empty settings must not boot the app');
+        assert.ok(!empty.dbs.includes('mediapack-studio'), 'empty settings opened default storage');
+        assert.ok(!empty.dbs.includes('mediapack-studio-badran-tech'), 'empty settings opened institutional storage');
+
+        fs.rmSync(partialDir, { recursive: true, force: true });
+        fs.cpSync(BADRAN_DIR, partialDir, { recursive: true });
+        fs.writeFileSync(path.join(partialDir, 'studio/white-label.config.json'), '{"schemaVersion":1,"slug":"badran-tech"}\n', 'utf8');
+        await p.goto(`${BASE}/dist/v431-config-partial/studio/index.html`, { waitUntil: 'networkidle' });
+        await p.waitForTimeout(1800);
+        const partial = await p.evaluate(async () => ({
+          status: window.MediaPackWhiteLabel?.getConfigStatus?.(),
+          bootHidden: document.getElementById('boot')?.classList.contains('hide'),
+          dbs: ((await indexedDB.databases()) || []).map((d) => d.name)
+        }));
+        assert.strictEqual(partial.status, 'missing');
+        assert.ok(!partial.bootHidden, 'incomplete settings must not boot the app');
+        assert.ok(!partial.dbs.some((d) => d.startsWith('mediapack-studio')), 'incomplete settings opened institutional storage');
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        fs.rmSync(buildDir, { recursive: true, force: true });
+        fs.rmSync(partialDir, { recursive: true, force: true });
+        await ctx.close();
+      }
+    });
+
+    await test('invalid service-worker config does not delete another institution cache during activation', async () => {
+      const buildDir = path.join(DIST, 'v431-sw-invalid');
+      fs.rmSync(buildDir, { recursive: true, force: true });
+      fs.cpSync(BADRAN_DIR, buildDir, { recursive: true });
+      fs.writeFileSync(path.join(buildDir, 'studio/white-label.config.json'), '{}\n', 'utf8');
+      const url = `${BASE}/dist/v431-sw-invalid/studio/index.html`;
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+      const p = await ctx.newPage();
+      const errors = [];
+      p.on('pageerror', (e) => errors.push(e.message));
+      try {
+        await p.goto(url, { waitUntil: 'networkidle' });
+        await p.waitForTimeout(1200);
+        const result = await p.evaluate(async () => {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+          const other = await caches.open('media-studio-os-example-v5');
+          await other.put('/keep-other.txt', new Response('other'));
+          const own = await caches.open('media-studio-os-badran-v5');
+          await own.put('/keep-own.txt', new Response('own'));
+          const reg = await navigator.serviceWorker.register('./sw.js');
+          await navigator.serviceWorker.ready;
+          await new Promise((r) => setTimeout(r, 700));
+          return { keys: (await caches.keys()).sort(), active: !!reg.active };
+        });
+        assert.ok(result.active, 'service worker did not activate');
+        assert.ok(result.keys.includes('media-studio-os-example-v5'), 'another institution cache was deleted during activation');
+        assert.ok(result.keys.includes('media-studio-os-badran-v5'), 'this app cache was deleted during activation');
+        await p.evaluate(async () => {
+          for (const k of ['media-studio-os-example-v5', 'media-studio-os-badran-v5', 'media-studio-os-v4.1']) await caches.delete(k);
+        });
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        fs.rmSync(buildDir, { recursive: true, force: true });
         await ctx.close();
       }
     });

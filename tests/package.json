@@ -20,6 +20,6 @@
     "test:v50": "node run-v50.js"
   },
   "devDependencies": {
-    "playwright": "^1.55.0"
+    "playwright": "^1.55.1"
   }
 }

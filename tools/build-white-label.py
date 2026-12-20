@@ -77,6 +77,15 @@ def validate(configs: list[dict]) -> None:
             raise SystemExit(f"{name}: invalid slug {slug!r}")
         if not str(cfg.get("name", "")).strip():
             raise SystemExit(f"{name}: name is required")
+        if not str((cfg.get("engine") or {}).get("version", "")).strip():
+            raise SystemExit(f"{name}: engine.version is required")
+        if not str((cfg.get("colors") or {}).get("font", "")).strip():
+            raise SystemExit(f"{name}: colors.font is required")
+        rights = cfg.get("rights") or {}
+        if not str(rights.get("developer", "")).strip():
+            raise SystemExit(f"{name}: rights.developer is required")
+        if not str(rights.get("notice", "")).strip():
+            raise SystemExit(f"{name}: rights.notice is required")
         colors = cfg.get("colors") or {}
         for key in ("primary", "accent"):
             if not HEX_RE.fullmatch(str(colors.get(key, ""))):
@@ -89,6 +98,8 @@ def validate(configs: list[dict]) -> None:
             raise SystemExit(f"{name}: serviceWorker.cacheName is required")
         if not str(sw.get("cachePrefix", "")).strip():
             raise SystemExit(f"{name}: serviceWorker.cachePrefix is required")
+        if not str(sw.get("cachePrefix", "")).endswith("-"):
+            raise SystemExit(f"{name}: serviceWorker.cachePrefix must end with -")
         catalog = cfg.get("catalog") or {}
         for key in ("includeIds", "excludeIds"):
             if key in catalog and not isinstance(catalog[key], list):

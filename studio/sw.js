@@ -38,22 +38,28 @@ async function readConfig() {
     const res = await fetch(new URL('white-label.config.json', self.location.href), { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const cfg = await res.json();
-    return {
-      cacheName: cfg.serviceWorker?.cacheName || DEFAULT_CONFIG.serviceWorker.cacheName,
-      cachePrefix: cfg.serviceWorker?.cachePrefix || DEFAULT_CONFIG.serviceWorker.cachePrefix,
-      parentAssets: Boolean(cfg.serviceWorker?.parentAssets)
-    };
+    const cacheName = cfg.serviceWorker?.cacheName;
+    const cachePrefix = cfg.serviceWorker?.cachePrefix;
+    if (!cacheName || !cachePrefix || !String(cachePrefix).endsWith('-')) {
+      // Invalid settings must never be interpreted as "delete everything with
+      // the default prefix" during activation.
+      throw new Error('invalid service-worker cache settings');
+    }
+    return { ok: true, cacheName, cachePrefix, parentAssets: Boolean(cfg.serviceWorker?.parentAssets) };
   } catch (_) {
-    return { ...DEFAULT_CONFIG.serviceWorker, parentAssets: false };
+    return { cacheName: null, cachePrefix: null, parentAssets: false, ok: false };
   }
 }
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cfg = await readConfig();
-    ACTIVE_CACHE = cfg.cacheName;
-    ACTIVE_PREFIX = cfg.cachePrefix;
-    PARENT_ASSETS = cfg.parentAssets;
+    // Installation may continue with a provisional default cache so a bad
+    // settings file does not strand the previous worker; activation below
+    // refuses to purge anything when settings cannot be validated.
+    ACTIVE_CACHE = cfg.ok ? cfg.cacheName : DEFAULT_CONFIG.serviceWorker.cacheName;
+    ACTIVE_PREFIX = cfg.ok ? cfg.cachePrefix : DEFAULT_CONFIG.serviceWorker.cachePrefix;
+    PARENT_ASSETS = cfg.ok ? cfg.parentAssets : false;
     const cache = await caches.open(ACTIVE_CACHE);
     await cache.addAll(ASSETS);
     await self.skipWaiting();
@@ -63,12 +69,14 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const cfg = await readConfig();
-    ACTIVE_CACHE = cfg.cacheName;
-    ACTIVE_PREFIX = cfg.cachePrefix;
-    PARENT_ASSETS = cfg.parentAssets;
-    const keys = await caches.keys();
-    // Remove only this app's own cache generations; never touch other apps on the origin.
-    await Promise.all(keys.filter((k) => k !== ACTIVE_CACHE && k.startsWith(ACTIVE_PREFIX)).map((k) => caches.delete(k)));
+    ACTIVE_CACHE = cfg.ok ? cfg.cacheName : DEFAULT_CONFIG.serviceWorker.cacheName;
+    ACTIVE_PREFIX = cfg.ok ? cfg.cachePrefix : DEFAULT_CONFIG.serviceWorker.cachePrefix;
+    PARENT_ASSETS = cfg.ok ? cfg.parentAssets : false;
+    if (cfg.ok) {
+      const keys = await caches.keys();
+      // Remove only this app's own cache generations; never touch other apps on the origin.
+      await Promise.all(keys.filter((k) => k !== ACTIVE_CACHE && k.startsWith(ACTIVE_PREFIX)).map((k) => caches.delete(k)));
+    }
     await self.clients.claim();
   })());
 });

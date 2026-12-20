@@ -214,8 +214,13 @@
 - `.github/workflows/test.yml` يرفع `tests/results` كArtifact دائمًا ويضيف Job Summary؛ `.github/workflows/preview.yml` يبني preview معزولاً بلا deploy.
 - اختبارات V4.1.1 8/8 (عزل SW، ترقية/استيراد media/version)، V4.5 5/5 (فيديو كامل)، V4.6 5/5 (print A4 landscape)، V5.0 9/9 (PNG pixels/تعارض أسماء ZIP/تزامن autosave/أداء).
 - `docs/ROLLBACK.md` و`preview/README.md` و`preview/manifest.json`.
+- استرجاع OPFS بلا `file`/`storage` عبر `recoverProjectOpfsMedia` (مطابقة دقيقة/حجم+SHA-256، بدون حذف/guess).
+- رفض White-Label الفارغ/الناقص حتى JSON صالح عبر `validateConfigObject`/`blockConfig`، مع حفظ `rights.notice` في snapshots.
+- SW: `readConfig` يُرجع `ok=false` عند إعدادات ناقصة و`activate` لا ينفذ أي `caches.delete`؛ اختبار كاشين بادرتين على `{}`.
+- `tests/run-all.sh`: تنظيف نتائج CI ورفض stale/missing محليًا؛ `npm audit` بعد تحديث Playwright إلى 1.55.1 (0 high).
+- `tools/build-white-label.py`: رفض builder لنقص `engine.version/colors.font/rights.developer/rights.notice` وبادرة cachePrefix غير منتهية بـ`-`.
 
 ### النتيجة
-- محليًا: **13/13 suites و80/80 اختبارًا** (`tests/results/SUMMARY.json`).
+- محليًا: **13/13 suites و83/83 اختبارًا** (`tests/results/SUMMARY.json`).
 - CI على GitHub يلزم تأكيده بعد الرفع؛ Artifact يُرفع حتى عند الفشل.
 - لا دمج/نشر قبل اعتماد مركز التنسيق؛ `main`/Pages لم يتغيرا.

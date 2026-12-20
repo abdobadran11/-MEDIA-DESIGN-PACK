@@ -172,19 +172,23 @@
 
 ---
 
-## V4.3.1 — Hardening: OPFS restore, settings isolation, versions, CI (5/5)
+## V4.3.1 — Hardening: OPFS recovery, strict White-Label, SW cache safety, CI (8/8)
 
-التاريخ: 2026-12-18
+التاريخ: 2026-12-20
 الاختبار: `NODE_PATH=tests/node_modules node tests/run-v431.js`
-النتيجة: **5/5 passed** — `tests/results/V4.3.1.json`.
-الالتزام: دفعة V4.3.1 على `develop/v4-local-studio`.
+النتيجة: **8/8 passed** — `tests/results/V4.3.1.json`.
+الالتزام: دفعة V4.3.1/V5.0 RC hardening على `develop/v4-local-studio`.
 
 ### ما تم تنفيذه
-- **OPFS restore:** إصلاح `saveProject` بحيث يُخزَّن `media.file`/`media.storage` في سجل المشروع بعد الكتابة إلى OPFS؛ سابقاً كانت البيانات تُكتب لكن السجل كان يفتقدها، فلا يمكن استرجاع الوسيط بعد إعادة التحميل. اختبار يحفظ مشروعاً وسطاً ثم يُReload ويؤكد Blob/file/storage.
+- **OPFS restore:** إصلاح `saveProject` بحيث يُخزَّن `media.file`/`media.storage` في سجل المشروع بعد الكتابة إلى OPFS؛ سابقاً كانت البيانات تُكتب لكن السجل كان يفتقدها، فلا يمكن استرجاع الوسيط بعد إعادة التحميل. إضافة `recoverProjectOpfsMedia` تعيد ربط وسائط OPFS الموجودة عندما فقد سجل المشروع/الوسيط `file`/`storage`، مع قبول المطابقة الدقيقة للاسم/الامتداد أو الحجم/SHA-256، وعدم تسريب ملف orphan إلى مشروع آخر. اختبار يمسح `file`/`storage` من سجل المشروع والوسيط ويبقى الملف في OPFS، ثم `loadProjectAssets` يعيد الربط ويحافظ على bytes.
+- **White-Label صارم:** `validateConfigObject` يرفض JSON صالحًا ناقصًا/فارغًا (`slug`, `name`, `engine.version`, `colors.font/primary/accent`, `storage.namespace`, `serviceWorker.cacheName/cachePrefix`, `rights.developer/notice`) بدل تعميم القيم الافتراضية. عند الفشل بلا snapshot يظهر `status=missing/isBlocked=true` ولا يُفتح أي storage؛ مع snapshot صحيح تُستعادة النسخة المحفوظة. أضيف `ok` في `readConfig` الخاص بـSW وحراسة `activate` بحيث لا يُحذف أي كاش عند تعذر تحقق الإعدادات.
 - **سجل الإصدارات لكل مشروع:** أُضيف متجر IndexedDB `versions` (DB v2) مع `saveProjectVersions/loadProjectVersions/deleteProjectVersions`؛ حفظ/استعادة/حذف الإصدار يكتب/يقرأ لمعرّف المشروع. إعادة فتح المشروع تُحمل السجلات، وفتح مشروع آخر لا يُظهر إصداراته. اختبار واجهة يحفظ إصداراً، يعدّل، يُعيد التحميل، يفتح المشروع، ويؤكد الظهور/العزل.
 - **عزل الإعدادات:** عند فقد/تلف `white-label.config.json` بدون snapshot يبقى التطبيق على شاشة التشغيل ولا يفتح `mediapack-studio` أو namespace المؤسسة. مع snapshot صحيح للمسار نفسه تُستعادة الإعدادات/namespace (`badran-tech` → `mediapack-studio-badran-tech`).
 - **حماية الكاش:** تحقق أن `sw.js` لكل نسخة يحذف فقط ضمن `ACTIVE_PREFIX`، وأن بادرات Badran/Example/default مختلفة ولا تشارك أسماء/بادرات.
 - **CI:** أُضيف `.github/workflows/test.yml` يشغّل البناء وجميع Suites (V4.1، White-Label، V4.1.1، V4.2، V4.3، V4.3.1) على push/PR للفرع، بدون deploy.
+- **أمن الكاش:** اختبار فعلي ينشئ كاشين (`media-studio-os-badran-v5` و`media-studio-os-example-v5`)، يُسجّل SW على إعدادات `{}` فارغة صالح JSON، ينتظر التفعيل، ويتحقق أن لا يُحذف أي منهما؛ يثبت أن الفشل لا يُحذف كاش مؤسسة أخرى.
+- **CI ضد النتائج القديمة:** `tests/run-all.sh` يمسح نتائج JSON السابقة في بيئة CI قبل التشغيل، ويراجع محليًا أن كل نتيجة أُعيد كتابتها بعد بدء التشغيل (mtime/hash) أو يُعلَّم `stale` ويفشل؛ `SUMMARY.json` لا يمكن أن يوافق على نتيجة غير مُنشأة في هذه الجلسة.
+- **Audit:** تحديث Playwright إلى 1.55.1 (إصلاح تنبيه high) وخطوة `npm audit --audit-level=high` في CI؛ الآن `found 0 vulnerabilities`.
 - إغلاق نافذة الإصدارات عند فتح مشروع آخر (تحذير استقرار).
 
 ### القيود
@@ -329,7 +333,7 @@
 
 التاريخ: 2026-12-19
 الاختبار: `NODE_PATH=tests/node_modules node tests/run-v50.js`
-النتيجة: **5/5 passed** — `tests/results/V5.0.json`.
+النتيجة: **9/9 passed** — `tests/results/V5.0.json`.
 
 ### ما تم تنفيذه
 - **تصدير PNG دفعة:** `exportProjectsBatch` يدعم `format:'png'`؛ يحوّل SVG المحلول/الوسائط إلى canvas، ويكتب PNGs مع `manifest.json` بالأبعاد/الحجم/نوع الملف.
@@ -347,10 +351,14 @@
 ## V5.0 RC Hardening — CI, evidence, preview and rollback
 
 التاريخ: 2026-12-19
-النتيجة المحلية: **13/13 suites و80/80 اختبارًا** — `tests/results/SUMMARY.json`.
+النتيجة المحلية النهائية: **13/13 suites و83/83 اختبارًا** — `tests/results/SUMMARY.json`.
 
 ### ما تم تنفيذه
-- **CI:** `.github/workflows/test.yml` يشغّل `tests/run-all.sh` للـ13 suites، ويواصل تنفيذ الباقي عند أي فشل، ويرفع `tests/results/*.json` والسجلات كـArtifact عبر `actions/upload-artifact@v4` مع `if: always()`؛ وملخص job في GitHub Step Summary.
+- **CI:** `.github/workflows/test.yml` يشغّل `tests/run-all.sh` للـ13 suites، ويواصل تنفيذ الباقي عند أي فشل، ويرفع `tests/results/*.json` والسجلات كـArtifact عبر `actions/upload-artifact@v4` مع `if: always()`؛ وملخص job في GitHub Step Summary. أضافت خطوة `npm audit --audit-level=high` قبل التشغيل.
+- **استرجاع OPFS:** `recoverProjectOpfsMedia` في `studio/js/storage.js` يعيد ربط الوسائط الموجودة في OPFS عندما فقد سجل المشروع/الوسيط `file`/`storage`، بال مطابقة الدقيقة أو حجم/SHA-256، دون حذف أو guessing. يختبر V4.3.1 مسح الحقول ثم `loadProjectAssets` والتحقق من النص/bytes.
+- **رفض الإعدادات الناقصة:** `validateConfigObject` + `blockConfig` في `studio/js/white-label.js` يرفضان JSON صالحًا ناقصًا/فارغًا بدل استكمال defaults، ويحجب التخزين والواجهة بلا snapshot؛ يحافظ على استعادة snapshot الصحيح. `tools/build-white-label.py` يرفض أيضًا إعدادات builder ناقصة قبل إنشاء dist.
+- **SW/cache:** `studio/sw.js` يحوّل الإعدادات غير الصالحة إلى `ok=false` ولا ينفذ أي `caches.delete` في `activate`؛ الاختبار ينشئ كاشين بادرات مختلفة ويحقق بقاءهما عند تفعيل SW على `{}`.
+- **CI/النتائج:** `tests/run-all.sh` ينظف نتائج JSON في CI ويرفض النتائج القديمة محليًا عبر mtime/hash، ويكتب `stale`/missing؛ `npm audit` بعد تحديث Playwright إلى 1.55.1 يعيد 0 ثغرات high.
 - **White-Label:** اختبار فشل `navigator.serviceWorker.register` يثبت أن التطبيق يعمل online داخل namespace الصحيح ويحافظ على عزل المشروع عن `default` بعد إعادة التحميل؛ واختبار ترقية/build قديم مع وسائط PNG صالحة وإصدارات، واستيراد `.mediapack` في build آخر مع بقاء الوسيط/الإصدار.
 - **Migration:** ترقية build مع project/media/version، واستيراد حزمة كاملة في build آخر، ثم حفظ إصدار وإعادة تحميل والتحقق من بقائه.
 - **PNG:** تحقق `getImageData` من بكسلات الخلفية/الشكل/الخارج، ومنع تضارب مسارات sanitized داخل ZIP مع `manifest.projects[].file` فريد، وتصدير دفعة أثناء جونز الحفظ التلقائي (بمواءمة `ST.saveProject`) دون فقدان التعديل.
@@ -360,5 +368,5 @@
 
 ### القيود
 - CI على GitHub يجب تأكيده بعد الرفع؛ الأدلة المحلية أعلاه وليست بديلاً عن run GitHub.
-- الـ80/80 محليًا عبر Chromium headless؛ بيانات اختبار اصطناعية فقط.
+- الـ83/83 محليًا عبر Chromium headless؛ بيانات اختبار اصطناعية فقط. تأكيد GitHub يُضاف بعد الرفع/First green run.
 - لا دمج/نشر قبل اعتماد مركز التنسيق.

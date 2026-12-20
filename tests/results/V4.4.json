@@ -3,27 +3,27 @@
     {
       "name": "batch applies current frame/watermark to every image and ZIPs valid entries",
       "status": "pass",
-      "ms": 2883
+      "ms": 3202
     },
     {
       "name": "combine keeps mixed aspect ratios without stretching",
       "status": "pass",
-      "ms": 2743
+      "ms": 2747
     },
     {
       "name": "single export honors resize, format, quality and max dimension",
       "status": "pass",
-      "ms": 3002
+      "ms": 2887
     },
     {
       "name": "invalid image is rejected with feedback and valid image stays",
       "status": "pass",
-      "ms": 2765
+      "ms": 2711
     },
     {
       "name": "image-count cap is enforced before decoding",
       "status": "pass",
-      "ms": 2668
+      "ms": 2483
     }
   ],
   "passed": 5,

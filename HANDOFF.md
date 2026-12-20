@@ -112,14 +112,16 @@ python3 -m http.server 8765
 - القيود: أساس Shell لا شريحة موحّدة لكل مكوّنات الاستوديوهات؛ التباين الشامل/الأجهزة الحقيقية/تثبيت PWA باقي.
 - V4.4 (استوديو الصور/الوسائط) لم يبدأ بعد.
 
-## V4.3.1 — Hardening (مكتمل 5/5)
+## V4.3.1 — Hardening (مكتمل 8/8)
 
 - إصلاح OPFS media metadata (`file`/`storage`) في `saveProject` لاستعادة الوسائط بعد reload.
+- إضافة `recoverProjectOpfsMedia` لاستعادة وسائط OPFS الموجودة عندما فقد سجل المشروع/الوسيط `file`/`storage`، مع مطابقة دقيقة/حجم+SHA-256 وعدم تسريب orphan؛ اختبار يمسح الحقول ويستعيد الـblob.
 - إضافة متجر `versions` (DB v2) وحفظ/استعادة/حذف إصدارات لكل مشروع، مع تحميلها عند `enterProject` وإغلاق النافذة عند تبديل المشروع.
+- رفض White-Label الفارغ/الناقص حتى لو JSON صالح: `validateConfigObject`/`blockConfig` يحتاجان slug/name/engine.version/colors.font+ألوان/storage.namespace/cacheName+prefix/rights.developer+notice؛ بلا snapshot يبقى `missing/isBlocked` ولا يفتح storage. أضيف `ok` وحراسة `activate` في SW لمنع أي `caches.delete` عند فشل تحقق الإعدادات.
 - اختبار حجب التشغيل/عدم فتح `default` عند تلف الإعدادات، واستعادة snapshot على نفس namespace/DB.
-- تحقق بادرات كاش SW لكل نسخة وعدم المسح المتبادل.
-- `tests/run-v431.js` 5/5 + `.github/workflows/test.yml` (جميع Suites، بدون deploy).
-- القيود: 20 إصدار لكل مشروع بدون تصدير سجل؛ Chromium headless فقط؛ CI لم يُشغّل على GitHub بعد.
+- تحقق بادرات كاش SW لكل نسخة وعدم المسح المتبادل، واختبار فعلي لكاشين بادرتين على إعدادات `{}` يثبت بقاء كاش مؤسسة أخرى.
+- `tests/run-v431.js` 8/8 + `tests/run-all.sh` (جميع Suites، بدون deploy).
+- القيود: 20 إصدار لكل مشروع بدون تصدير سجل؛ Chromium headless فقط؛ CI يُؤكد بعد الرفع.
 - V4.4 (استوديو الصور/الوسائط) لم يبدأ.
 
 
@@ -171,10 +173,14 @@ python3 -m http.server 8765
 
 ---
 
-## V5.0 RC Hardening — CI/evidence/preview/rollback (محلي: 13/13 suites و80/80)
+## V5.0 RC Hardening — CI/evidence/preview/rollback (محلي: 13/13 suites و83/83)
 
-- `tests/run-all.sh` يشغّل الـ13 suites، ويواصل عند الفشل، ويكتب `tests/results/SUMMARY.json`؛ `.github/workflows/test.yml` ينفذه على GitHub ويرفع `tests/results` كArtifact دائمًا (بما فيه الفشل).
+- `tests/run-all.sh` يشغّل الـ13 suites، ويواصل عند الفشل، ويكتب `tests/results/SUMMARY.json`؛ في CI يمسح نتائج JSON السابقة قبل التشغيل، ويرفض ملفات غير مُعاد كتابتها (stale/missing)؛ `.github/workflows/test.yml` ينفذه على GitHub ويرفع `tests/results` كArtifact دائمًا (بما فيه الفشل) + خطوة `npm audit --audit-level=high`.
+- استرجاع OPFS: `recoverProjectOpfsMedia` يعيد ربط الوسائط بلا `file`/`storage` بمطابقة دقيقة/حجم+SHA-256، ولا يحذف أو يسرع orphan؛ اختبار V4.3.1 8/8 يشمل مسح السجلات ثم استعادة الـblob.
+- White-Label صارم: رفض JSON صالح ناقص/فارغ قبل defaults، وحجب storage/UI بلا snapshot؛ حفظ `rights.notice` في snapshots عبر `normalizeConfig`.
+- SW/cache: `readConfig` يُرجع `ok=false` عند إعدادات ناقصة، و`activate` لا يحذف كاشًا؛ اختبار ينشئ كاشي بادرتين ويحقق بقاءهما على `{}`.
 - V4.1.1: 8/8، مع عزل عند فشل Service Worker وترقية/استيراد project+media+version.
 - V4.5: 5/5 (تصدير فيديو كامل playable)، V4.6: 5/5 (print A4 landscape فعلي)، V4.7: 5/5، V5.0: 9/9 (بكسلات PNG/تعارض أسماء ZIP/تزامن مع autosave/أداء).
+- Audit: Playwright 1.55.1 + `npm audit --audit-level=high` في CI؛ 0 ثغرات high محليًا.
 - `preview/` و`.github/workflows/preview.yml`: preview معزول بلا deploy؛ `docs/ROLLBACK.md` يوثق `2ac7a8d` كخط أساس وخطة backup/verify قبل أي rollback.
 - لا دمج/نشر قبل اعتماد مركز التنسيق؛ `main` ومسار Pages لم يتغيرا.

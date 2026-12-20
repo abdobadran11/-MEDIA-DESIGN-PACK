@@ -43,6 +43,10 @@ jobs:
           npm ci --prefix tests
           cd tests && npx playwright install --with-deps chromium
 
+      - name: Audit dependencies (high severity gate)
+        working-directory: tests
+        run: npm audit --audit-level=high
+
       - name: Run 13 suites, collect JSON, continue past failures
         run: bash tests/run-all.sh
 

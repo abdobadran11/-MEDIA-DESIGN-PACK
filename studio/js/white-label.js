@@ -70,7 +70,11 @@
         scriptVersion: String(sw.scriptVersion || '4.1').slice(0, 120)
       },
       catalog: r.catalog && typeof r.catalog === 'object' ? r.catalog : {},
-      rights: { developer: String((r.rights && r.rights.developer) || 'BADRAN TECH').slice(0, 120) }
+      rights: {
+        developer: String((r.rights && r.rights.developer) || 'BADRAN TECH').slice(0, 120),
+        notice: String((r.rights && r.rights.notice) || '').slice(0, 2000),
+        engineLicense: String((r.rights && r.rights.engineLicense) || '').slice(0, 500)
+      }
     };
   }
 
@@ -142,11 +146,63 @@
     return `${CONFIG_SNAPSHOT_KEY}:${location.pathname.replace(/\/index\.html$/, '')}`;
   }
 
+  function validateConfigObject(raw) {
+    const errors = [];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, errors: ['config must be a JSON object'] };
+    }
+    const req = (path, value) => {
+      if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) {
+        errors.push(`${path} is required`);
+      }
+    };
+    req('slug', raw.slug);
+    req('name', raw.name);
+    req('developer', raw.developer);
+    req('engine.version', raw.engine?.version);
+
+    const colors = raw.colors || {};
+    req('colors.primary', colors.primary);
+    req('colors.accent', colors.accent);
+    req('colors.font', colors.font);
+    if (!/^#[0-9a-f]{6}$/i.test(String(colors.primary || ''))) errors.push('colors.primary must be #rrggbb');
+    if (!/^#[0-9a-f]{6}$/i.test(String(colors.accent || ''))) errors.push('colors.accent must be #rrggbb');
+
+    req('storage.namespace', raw.storage?.namespace);
+    const namespace = String(raw.storage?.namespace || '');
+    if (namespace && !/^[A-Za-z0-9_-]{1,48}$/.test(namespace)) {
+      errors.push('storage.namespace contains unsupported characters');
+    }
+
+    req('serviceWorker.cacheName', raw.serviceWorker?.cacheName);
+    req('serviceWorker.cachePrefix', raw.serviceWorker?.cachePrefix);
+    const prefix = String(raw.serviceWorker?.cachePrefix || '');
+    if (prefix && !prefix.endsWith('-')) errors.push('serviceWorker.cachePrefix must end with "-"');
+
+    req('rights.developer', raw.rights?.developer);
+    req('rights.notice', raw.rights?.notice);
+    return { ok: errors.length === 0, errors };
+  }
+
+  function blockConfig(message) {
+    config = normalizeConfig(DEFAULT_CONFIG);
+    config.strictConfig = true;
+    config.storage.namespace = '';
+    config.missing = true;
+    config.status = 'missing';
+    config.error = message;
+    applyBranding();
+    applyMeta();
+    return config;
+  }
+
   function readSnapshot() {
     try {
       const raw = localStorage.getItem(snapshotKey());
       if (!raw) return null;
-      return normalizeConfig(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      if (!validateConfigObject(parsed).ok) return null;
+      return normalizeConfig(parsed);
     } catch (err) {
       return null;
     }
@@ -215,30 +271,42 @@
   }
 
   async function load() {
+    let raw = null;
+    let loadError = null;
     let loaded = null;
     let source = 'file';
+
     try {
       const url = new URL('white-label.config.json', document.baseURI);
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      loaded = normalizeConfig(await res.json());
+      raw = await res.json();
     } catch (err) {
-      // Settings loss must not silently fall back to another namespace. If a
-      // snapshot for this exact deployment path exists, restore it and expose
-      // a warning; otherwise the app blocks rather than opening "default".
+      loadError = err;
+    }
+
+    if (raw !== null) {
+      // Valid JSON is not valid configuration: missing/empty required fields
+      // must be rejected instead of being silently completed from defaults.
+      const check = validateConfigObject(raw);
+      if (!check.ok) {
+        const snapshot = readSnapshot();
+        if (snapshot) {
+          loaded = snapshot;
+          source = 'snapshot';
+        } else {
+          return blockConfig(`Invalid settings: ${check.errors.join('; ')}`);
+        }
+      } else {
+        loaded = normalizeConfig(raw);
+      }
+    } else {
       const snapshot = readSnapshot();
       if (snapshot) {
         loaded = snapshot;
         source = 'snapshot';
       } else {
-        config = normalizeConfig(DEFAULT_CONFIG);
-        config.strictConfig = true;
-        config.storage.namespace = '';
-        config.missing = true;
-        config.status = 'missing';
-        applyBranding();
-        applyMeta();
-        return config;
+        return blockConfig(loadError?.message || 'Unable to read settings');
       }
     }
 
