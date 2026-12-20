@@ -145,15 +145,24 @@ V4.2 (محرر التفاعل: تحديد متعدد/تجميع/مساطر/إص�
 - `tests/run-v44.js` 5/5 و`test:v44` في CI.
 - V4.5 (الفيديو) لم يبدأ.
 
-### 5.5 V4.5 — Video studio hardening (مكتمل 4/4)
+### 5.5 V4.5 — Video studio hardening (مكتمل 5/5)
 
 - رفض فيديو غير صغير/غير صالح، حماية التصدير/المعاينة، قص محكم، وأبعاد/بِتريت لا يكبّران.
-- `tests/run-v45.js` 4/4 و`test:v45` في CI.
+- `tests/run-v45.js` 5/5 و`test:v45` في CI (تصدير فيديو كامل قابل للتشغيل).
 - التصدير الكامل عبر MediaRecorder يبقى خارج اختبار E2E الحتمي.
-- V4.6 (الطباعة/إدارة القوالب) مكتمل 4/4: هروب HTML/تطبيع قيم/حفظ محلي/نافذة طباعة، مع `tests/run-v46.js` و`test:v46` في CI.
+- V4.6 (الطباعة/إدارة القوالب) مكتمل 5/5: هروب HTML/تطبيع قيم/حفظ محلي/نافذة طباعة، مع `tests/run-v46.js` و`test:v46` في CI (modal A4 landscape وتمرير print فعلي).
 - PDF عبر طباعة المتصفح؛ قوالب جاهزة/سحب وإفلات باقي.
 - V4.7 (المشاريع/النسخ) مكتمل 5/5: نسخ/تسمية/بحث/فلتر/ترتيب، وإصلاح تصادم `saveProject`.
 - V4.8 (White-Label) مكتمل 5/5: تحقق/registry/manifest وعزل namespaces/cache، مع `tools/validate-white-label.py` و`test:v48`.
 - V4.9 (Professional batch export) مكتمل 4/4: ZIP/SVG مع manifest وتضمين وسائط، وإصلاح `enterProject`/اختصارات المحرر، مع `tests/run-v49.js` و`test:v49`.
-- V5.0 (Professional PNG batch export) مكتمل 5/5: PNG بتضمين الوسائط/تحجيم حسب `maxDimension`، مع SVG كمسار رجوع واختبار الواجهة وعدم تعديل الأصول، عبر `tests/run-v50.js` و`test:v50`.
+- V5.0 (Professional PNG batch export) مكتمل 9/9: PNG بتضمين الوسائط/تحجيم حسب `maxDimension`، مع SVG كمسار رجوع واختبار الواجهة وعدم تعديل الأصول، عبر `tests/run-v50.js` و`test:v50` (9/9: بكسلات PNG/تعارض أسماء ZIP/تزامن autosave/أداء).
 - التصدير الدفعة يبقى SVG/PNG حالياً؛ ملفات إخراج/نسخ احتياطي وأدوات إدارة أعلى باقي.
+
+---
+
+### 6.1 V5.0 RC Hardening — CI/evidence/preview/rollback (محلي 13/13 suites و80/80)
+
+- `.github/workflows/test.yml` يشغّل `tests/run-all.sh` للـ13 suites، ويرفع `tests/results` كArtifact مع `if: always()` وملخص Step Summary.
+- V4.1.1 8/8 (عزل SW + ترقية/استيراد media/version)، V4.5 5/5 (فيديو كامل)، V4.6 5/5 (print A4 landscape)، V5.0 9/9 (PNG pixels/أسماء ZIP/autosave/performance).
+- `preview/` و`preview.yml` preview معزول بلا deploy؛ `docs/ROLLBACK.md` لـ`2ac7a8d` وخطة backup/verify.
+- لا دمج/نشر قبل اعتماد مركز التنسيق؛ `main`/Pages لم يتغيرا.

@@ -1,0 +1,9 @@
+{
+  "name": "MEDIA STUDIO OS V5.0 RC",
+  "kind": "isolated-preview",
+  "deployable": false,
+  "publishPath": ".github/workflows/pages.yml (main only)",
+  "build": "python3 tools/build-white-label.py --dist preview/v5.0-rc",
+  "validate": "python3 tools/validate-white-label.py --dist preview/v5.0-rc",
+  "note": "Preview artifact only. Serve from a separate origin/browser profile; do not share production storage or publish from this workflow."
+}

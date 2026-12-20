@@ -179,6 +179,7 @@ async function main() {
         await p.waitForFunction(() => document.querySelectorAll('#projectList .project-item').length === 3, null, { timeout: 5000 });
         assert.deepStrictEqual(await names(p), ['Alpha None', 'Mike Media', 'Zulu Media']);
         await p.selectOption('#projectFilter', 'media');
+        await p.waitForTimeout(250);
         await p.waitForFunction(() => document.querySelectorAll('#projectList .project-item').length === 2, null, { timeout: 5000 });
         assert.deepStrictEqual(await names(p), ['Mike Media', 'Zulu Media']);
         assert.ok(errors.length === 0, errors.join(' | '));

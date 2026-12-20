@@ -133,20 +133,20 @@ python3 -m http.server 8765
 - V4.5 (الفيديو) لم يبدأ.
 
 
-## V4.5 — Video studio hardening (مكتمل 4/4)
+## V4.5 — Video studio hardening (مكتمل 5/5)
 
 - تحميل/تحقق فيديو مع رفض الملفات غير الصالحة وتنظيف object URL/الحالة.
 - `canExport/readTimeline` لحماية التصدير/المعاينة، ورفض القص ≤ 0.2 ثانية.
 - `targetSize` يمنع التكبير، و`bitrate` 8/4.5/2.2 ميغابايت حسب الجودة.
-- `tests/run-v45.js` 4/4 و`test:v45` في CI.
+- `tests/run-v45.js` 5/5 و`test:v45` في CI (بما فيه تصدير فيديو كامل قابل للتشغيل).
 - القيود: التصدير الكامل عبر MediaRecorder ليس E2E حتمياً هنا؛ Chromium فقط.
 - V4.6 (الطباعة/إدارة القوالب) لم يبدأ.
 
-## V4.6 — Print studio hardening (مكتمل 4/4)
+## V4.6 — Print studio hardening (مكتمل 5/5)
 
 - هروب HTML وتطبيع الهوامش/الصفوف/الأعمدة/المقاس، وحفظ/استعادة مستند محلي.
 - نافذة طباعة/PDF تعرض المستند الحالي وتُغلق بشكل صحيح.
-- `tests/run-v46.js` 4/4 و`test:v46` في CI.
+- `tests/run-v46.js` 5/5 و`test:v46` في CI (بما فيه modal A4 landscape وتمرير print فعلي).
 - القيود: PDF عبر طباعة المتصفح؛ قوالب جاهزة/سحب وإفلات باقي.
 - V4.7 (المشاريع/النسخ) لم يبدأ.
 
@@ -165,6 +165,16 @@ python3 -m http.server 8765
 - القيود: لا واجهة إدارة متصفح كاملة؛ النشر/دمج main مسؤول مركز التنسيق/المالك.
 - V4.9 (Professional batch export) مكتمل 4/4: `exportProjectsBatch` مع ZIP/manifest/تضمين وسائط، وإصلاح `enterProject`/اختصارات المحرر.
 - `tests/run-v49.js` 4/4 و`test:v49` في CI.
-- V5.0 (Professional PNG batch export) مكتمل 5/5: PNG بتضمين الوسائط/تحجيم `maxDimension`، مع SVG والواجهة وعدم تعديل الأصول.
-- `tests/run-v50.js` 5/5 و`test:v50` في CI.
+- V5.0 (Professional PNG batch export) مكتمل 9/9: PNG بتضمين الوسائط/تحجيم `maxDimension`، مع SVG والواجهة وعدم تعديل الأصول.
+- `tests/run-v50.js` 9/9 و`test:v50` في CI (بما فيه بكسلات PNG/تعارض أسماء ZIP/تزامن مع الحفظ التلقائي/الأداء).
 - القيود: SVG/PNG للدفعة؛ إدارة ملفات الإخراج/النسخ الاحتياطي باقي.
+
+---
+
+## V5.0 RC Hardening — CI/evidence/preview/rollback (محلي: 13/13 suites و80/80)
+
+- `tests/run-all.sh` يشغّل الـ13 suites، ويواصل عند الفشل، ويكتب `tests/results/SUMMARY.json`؛ `.github/workflows/test.yml` ينفذه على GitHub ويرفع `tests/results` كArtifact دائمًا (بما فيه الفشل).
+- V4.1.1: 8/8، مع عزل عند فشل Service Worker وترقية/استيراد project+media+version.
+- V4.5: 5/5 (تصدير فيديو كامل playable)، V4.6: 5/5 (print A4 landscape فعلي)، V4.7: 5/5، V5.0: 9/9 (بكسلات PNG/تعارض أسماء ZIP/تزامن مع autosave/أداء).
+- `preview/` و`.github/workflows/preview.yml`: preview معزول بلا deploy؛ `docs/ROLLBACK.md` يوثق `2ac7a8d` كخط أساس وخطة backup/verify قبل أي rollback.
+- لا دمج/نشر قبل اعتماد مركز التنسيق؛ `main` ومسار Pages لم يتغيرا.

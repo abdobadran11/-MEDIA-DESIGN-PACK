@@ -1,0 +1,71 @@
+name: Isolated V5.0 RC preview (no deploy)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - develop/v4-local-studio
+    paths:
+      - 'studio/**'
+      - 'white-label/**'
+      - 'tools/build-white-label.py'
+      - 'tools/validate-white-label.py'
+      - 'preview/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v5-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-preview:
+    name: Build isolated preview artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build isolated preview
+        run: python3 tools/build-white-label.py --dist preview/v5.0-rc
+
+      - name: Validate isolated preview
+        run: python3 tools/validate-white-label.py --dist preview/v5.0-rc
+
+      - name: Write preview manifest
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          from datetime import datetime, timezone
+          try:
+              commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          except Exception:
+              commit = 'unknown'
+          manifest = {
+              'name': 'MEDIA STUDIO OS V5.0 RC',
+              'kind': 'isolated-preview',
+              'deployable': False,
+              'publishPath': '.github/workflows/pages.yml (main only)',
+              'commit': commit,
+              'generatedAt': datetime.now(timezone.utc).isoformat(),
+              'note': 'Preview artifact only. Serve from a separate origin/browser profile; do not share production storage or publish from this workflow.'
+          }
+          with open('preview/v5.0-rc/preview-manifest.json', 'w', encoding='utf-8') as fh:
+              json.dump(manifest, fh, ensure_ascii=False, indent=2)
+          PY
+
+      - name: Upload isolated preview artifact (no deployment)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-v5.0-rc-${{ github.run_id }}
+          path: preview/v5.0-rc
+          if-no-files-found: warn
+          retention-days: 7

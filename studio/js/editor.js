@@ -1405,6 +1405,17 @@ async function exportProjectsBatch(ids, options = {}) {
   if (!list.length) throw new Error("لا توجد مشاريع لتصديرها.");
   if (list.length > 100) throw new Error("عدد المشاريع كبير جداً (الحد 100).");
   const entries = [];
+  const usedPaths = new Set();
+  const uniqueBatchPath = (base, ext) => {
+    let candidate = `projects/${base}.${ext}`;
+    let n = 2;
+    while (usedPaths.has(candidate)) {
+      candidate = `projects/${base}-${n}.${ext}`;
+      n += 1;
+    }
+    usedPaths.add(candidate);
+    return candidate;
+  };
   const manifest = {
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
@@ -1464,7 +1475,7 @@ async function exportProjectsBatch(ids, options = {}) {
       } else {
         data = x.xml;
       }
-      const path = `projects/${safeBatchName(p.name, p.id)}.${ext}`;
+      const path = uniqueBatchPath(safeBatchName(p.name, p.id), ext);
       entries.push({ path, data });
       manifest.projects.push({
         id: p.id,
@@ -1473,6 +1484,7 @@ async function exportProjectsBatch(ids, options = {}) {
         width: outW,
         height: outH,
         bytes,
+        file: path,
         mime: format === "png" ? "image/png" : "image/svg+xml"
       });
     } finally {

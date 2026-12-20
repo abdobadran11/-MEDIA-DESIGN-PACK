@@ -388,6 +388,177 @@ function configs(slug) {
     }
   });
 
+  await test('V4.1.1 SW registration failure keeps institutional isolation', async () => {
+    const { ctx, p, errors } = await newPage();
+    try {
+      await ctx.addInitScript(() => {
+        if (navigator.serviceWorker) {
+          navigator.serviceWorker.register = () => Promise.reject(new Error('SW blocked for RC test'));
+        }
+      });
+      await open(p, BADRAN);
+      const project = await makeProject(p, 'V411 فشل Service Worker');
+      assert(project.id && project.hasMarker, 'could not create/save project');
+      const online = await p.evaluate(async (id) => {
+        const ST = window.MediaPackStorage;
+        const all = await ST.listProjects();
+        return {
+          status: window.MediaPackWhiteLabel.getConfigStatus(),
+          namespace: window.MediaPackWhiteLabel.config.storage.namespace,
+          has: all.some((x) => x.id === id),
+          controller: !!navigator.serviceWorker.controller
+        };
+      }, project.id);
+      assert.strictEqual(online.status, 'ok');
+      assert.strictEqual(online.namespace, 'badran-tech');
+      assert(online.has, 'project missing after SW registration failure');
+      assert.strictEqual(online.controller, false, 'test expected SW registration rejection');
+
+      await p.reload({ waitUntil: 'networkidle' });
+      await p.waitForFunction(() => document.getElementById('boot')?.classList.contains('hide'), null, { timeout: 25000 });
+      const afterReload = await p.evaluate(async (id) => {
+        const all = await window.MediaPackStorage.listProjects();
+        return {
+          namespace: window.MediaPackWhiteLabel.config.storage.namespace,
+          has: all.some((x) => x.id === id)
+        };
+      }, project.id);
+      assert.strictEqual(afterReload.namespace, 'badran-tech');
+      assert(afterReload.has, 'project lost after SW failure reload');
+
+      await p.goto(DEFAULT, { waitUntil: 'networkidle' });
+      await p.waitForFunction(() => document.getElementById('boot')?.classList.contains('hide'), null, { timeout: 25000 });
+      const defaultProjects = await p.evaluate(async () => window.MediaPackStorage.listProjects());
+      assert(!defaultProjects.some((x) => x.id === project.id), 'Badran project leaked into default namespace');
+      assert.strictEqual(errors.length, 0, errors.join(' | '));
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  await test('V4.1.1 old project/media survive engine upgrade and cross-build import', async () => {
+    const { ctx, p, errors } = await newPage();
+    const upgradeRoot = path.join(ROOT, 'dist/_v411-upgrade-rc');
+    const exampleCtx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
+    const ep = await exampleCtx.newPage();
+    const exampleErrors = [];
+    ep.on('pageerror', (e) => exampleErrors.push(e.message));
+    const id = 'v411-media-' + Math.random().toString(36).slice(2, 8);
+    try {
+      await open(p, BADRAN);
+      await p.evaluate(async (id) => {
+        const ST = window.MediaPackStorage;
+        await ST.initStorage();
+        const pngBytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
+        const blob = new Blob([pngBytes], { type: 'image/png' });
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#111827"/><image href="media:m1" x="100" y="100" width="240" height="180" preserveAspectRatio="xMidYMid meet"/></svg>';
+        await ST.saveProject({
+          id,
+          name: 'V411 media upgrade',
+          templateId: '01',
+          width: 800,
+          height: 600,
+          svg,
+          media: [{ id: 'm1', name: 'asset.png', type: 'image/png', size: blob.size, blob, width: 1, height: 1 }]
+        });
+        await ST.saveProjectVersions(id, [{ id: 'v1', label: 'إصدار أول', date: new Date().toISOString(), xml: svg }]);
+      }, id);
+      await p.evaluate(async (id) => { await window.MediaPackEditor.openStoredProject(id); }, id);
+      await p.waitForTimeout(1500);
+      const current = await p.evaluate(() => {
+        const e = window.MediaPackEditor.getProject();
+        const btn = document.querySelector('#exportFull');
+        return {
+          id: e?.id || null,
+          name: e?.name || '',
+          visible: btn ? !btn.classList.contains('hide') && !!(btn.offsetWidth || btn.offsetHeight) : false,
+          tab: document.getElementById('tab-editor')?.className || '',
+          svgLen: (e?.svg || '').length,
+          hasImage: /<image/i.test(e?.svg || ''),
+          hasMediaRef: /media:m1/.test(e?.svg || ''),
+          media: e?.media?.length || 0
+        };
+      });
+      assert.strictEqual(current.id, id, 'editor current project is not the media project');
+      assert(current.visible, 'export button not visible');
+      const pack = path.join(OUT, 'v411-media-upgrade.mediapack');
+      const packData = await p.evaluate(async (id) => {
+        const assets = await window.MediaPackStorage.loadProjectAssets(id);
+        const r = await window.MediaPackMediapack.exportMediapack(assets, { full: true });
+        return { buf: Array.from(new Uint8Array(await r.blob.arrayBuffer())), manifest: r.manifest };
+      }, id);
+      assert(packData.manifest.media.length === 1, 'media pack manifest missing media');
+      assert.strictEqual(packData.manifest.media[0].bytes, 68, 'media pack has unexpected media size');
+      fs.writeFileSync(pack, Buffer.from(packData.buf));
+
+      fs.cpSync(path.join(ROOT, 'dist/badran-tech'), upgradeRoot, { recursive: true });
+      const upgradeConfig = path.join(upgradeRoot, 'studio/white-label.config.json');
+      const cfg = JSON.parse(fs.readFileSync(upgradeConfig, 'utf8'));
+      cfg.engine.version = '5.0-rc';
+      cfg.serviceWorker.scriptVersion = 'v50-rc';
+      fs.writeFileSync(upgradeConfig, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
+
+      await open(p, `${BASE}/dist/_v411-upgrade-rc/studio/index.html`);
+      const upgraded = await p.evaluate(async (id) => {
+        const ST = window.MediaPackStorage;
+        const all = await ST.listProjects();
+        const assets = await ST.loadProjectAssets(id);
+        return {
+          namespace: window.MediaPackWhiteLabel.config.storage.namespace,
+          has: all.some((x) => x.id === id),
+          media: assets?.media?.length || 0,
+          mediaSize: assets?.media?.[0] ? assets.media[0].blob.size : 0,
+          mediaIsPng: assets?.media?.[0] ? new Uint8Array(await assets.media[0].blob.slice(0, 8).arrayBuffer())[0] === 0x89 : false,
+          versions: (await ST.loadProjectVersions(id))?.versions?.length || 0
+        };
+      }, id);
+      assert.strictEqual(upgraded.namespace, 'badran-tech');
+      assert(upgraded.has, 'project lost after engine upgrade');
+      assert.strictEqual(upgraded.media, 1, 'media lost after engine upgrade');
+      assert.ok(upgraded.mediaSize > 0 && upgraded.mediaIsPng, 'engine upgrade changed media bytes');
+      assert.strictEqual(upgraded.versions, 1, 'version lost after engine upgrade');
+
+      await open(ep, EXAMPLE);
+      await importPack(ep, pack);
+      const imported = await ep.evaluate(async (name) => {
+        const ST = window.MediaPackStorage;
+        const all = await ST.listProjects();
+        const project = all.find((x) => x.name === name);
+        if (!project) return null;
+        const assets = await ST.loadProjectAssets(project.id);
+        return {
+          id: project.id,
+          media: assets?.media?.length || 0,
+          mediaSize: assets?.media?.[0] ? assets.media[0].blob.size : 0,
+          mediaIsPng: assets?.media?.[0] ? new Uint8Array(await assets.media[0].blob.slice(0, 8).arrayBuffer())[0] === 0x89 : false
+        };
+      }, 'V411 media upgrade');
+      assert(imported, 'imported project not found in example build');
+      assert.strictEqual(imported.media, 1, 'media lost on cross-build import');
+      assert.ok(imported.mediaSize > 0 && imported.mediaIsPng, 'cross-build import changed media bytes');
+
+      await ep.evaluate(async (id) => {
+        const ST = window.MediaPackStorage;
+        const assets = await ST.loadProjectAssets(id);
+        await ST.saveProjectVersions(id, [{
+          id: 'v1',
+          label: 'إصدار مستورد',
+          date: new Date().toISOString(),
+          xml: assets.svg
+        }]);
+      }, imported.id);
+      await ep.reload({ waitUntil: 'networkidle' });
+      await ep.waitForFunction(() => document.getElementById('boot')?.classList.contains('hide'), null, { timeout: 25000 });
+      const versions = await ep.evaluate(async (id) => (await window.MediaPackStorage.loadProjectVersions(id))?.versions?.length || 0, imported.id);
+      assert.ok(versions >= 1, 'imported version history did not persist after reload');
+      assert.strictEqual(errors.length, 0, errors.join(' | '));
+      assert.strictEqual(exampleErrors.length, 0, exampleErrors.join(' | '));
+    } finally {
+      fs.rmSync(upgradeRoot, { recursive: true, force: true });
+      await ctx.close();
+      await exampleCtx.close();
+    }
+  });
   const passed = results.filter((r) => r.status === 'pass').length;
   const report = {
     suite: 'MEDIA STUDIO OS V4.1.1',

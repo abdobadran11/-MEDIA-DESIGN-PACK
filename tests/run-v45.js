@@ -176,6 +176,52 @@ async function main() {
         await ctx.close();
       }
     });
+    await test('full video export produces a playable file', async () => {
+      const { ctx, p, errors } = await newPage();
+      const out = path.join(OUT, 'V4.5-full-export.webm');
+      try {
+        await open(p);
+        await loadVideo(p, 640, 360, 800);
+        const duration = await p.evaluate(() => window.MediaPackVideo.getState().duration);
+        await p.fill('#vidIntro', '0');
+        await p.fill('#vidOutro', '0');
+        await p.fill('#vidStart', '0');
+        await p.fill('#vidEnd', String(duration));
+        const [download] = await Promise.all([
+          p.waitForEvent('download', { timeout: 30000 }),
+          p.click('#vidExport')
+        ]);
+        await download.saveAs(out);
+        const buf = fs.readFileSync(out);
+        assert.ok(buf.length > 4000, `export too small: ${buf.length}`);
+        const isWebM = buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
+        const isMp4 = buf.toString('ascii', 4, 8) === 'ftyp';
+        assert.ok(isWebM || isMp4, 'export is not a known video container');
+        const playable = await p.evaluate(async (b64) => {
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const url = URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }));
+          const v = document.createElement('video');
+          v.src = url;
+          await new Promise((resolve, reject) => {
+            v.onloadedmetadata = resolve;
+            v.onerror = () => reject(new Error('video metadata failed'));
+          });
+          const result = { duration: v.duration, width: v.videoWidth, height: v.videoHeight };
+          URL.revokeObjectURL(url);
+          return result;
+        }, buf.toString('base64'));
+        assert(playable.duration > 0.5, `video not playable: ${JSON.stringify(playable)}`);
+        assert(playable.width > 0 && playable.height > 0, 'video dimensions missing');
+        const status = await p.textContent('#vidStatus');
+        assert(/تم التصدير/.test(status), status);
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        fs.rmSync(out, { force: true });
+        await ctx.close();
+      }
+    });
   } finally {
     const passed = results.filter((r) => r.status === 'pass').length;
     const failed = results.filter((r) => r.status === 'fail');

@@ -199,8 +199,23 @@
 ### أضيف
 - `exportProjectsBatch` يدعم `format: 'png'` مع تحويل SVG/الوسائط عبر canvas، وتضمين الوسائط، و`maxDimension` لتقليل الأبعاد، وmanifest بالأبعاد/الحجم.
 - اختيار `#batchFormat` (SVG/PNG) في الواجهة وتمرير الصيغة للتنزيل.
-- `tests/run-v50.js` 5/5 و`test:v50` في CI.
+- `tests/run-v50.js` 9/9 و`test:v50` في CI.
 
 ### ملاحظة
 - التصدير الدفعة SVG/PNG حالياً؛ إدارة ملفات الإخراج/النسخ الاحتياطي باقي.
 - V5.0 هنا نسخة Professional للدفعة، لا نسخة إنتاجية نهائية.
+
+---
+
+## [Unreleased] — V5.0 RC Hardening: CI/evidence/preview/rollback
+
+### أضيف
+- `tests/run-all.sh` يشغّل الـ13 suites ويكتب `tests/results/SUMMARY.json` مع استمرار التنفيذ عند الفشل.
+- `.github/workflows/test.yml` يرفع `tests/results` كArtifact دائمًا ويضيف Job Summary؛ `.github/workflows/preview.yml` يبني preview معزولاً بلا deploy.
+- اختبارات V4.1.1 8/8 (عزل SW، ترقية/استيراد media/version)، V4.5 5/5 (فيديو كامل)، V4.6 5/5 (print A4 landscape)، V5.0 9/9 (PNG pixels/تعارض أسماء ZIP/تزامن autosave/أداء).
+- `docs/ROLLBACK.md` و`preview/README.md` و`preview/manifest.json`.
+
+### النتيجة
+- محليًا: **13/13 suites و80/80 اختبارًا** (`tests/results/SUMMARY.json`).
+- CI على GitHub يلزم تأكيده بعد الرفع؛ Artifact يُرفع حتى عند الفشل.
+- لا دمج/نشر قبل اعتماد مركز التنسيق؛ `main`/Pages لم يتغيرا.

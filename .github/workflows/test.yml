@@ -1,52 +1,60 @@
-name: tests
+name: V5.0 RC Hardening — 13 suites
 
 on:
   push:
-    branches: [develop/v4-local-studio]
+    branches:
+      - develop/v4-local-studio
+      - main
   pull_request:
-    branches: [develop/v4-local-studio]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: mediastudio-tests-${{ github.ref }}
+  group: v5-rc-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  regression:
+  suites:
+    name: All 13 suites + result artifacts
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - uses: actions/setup-python@v5
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
       - name: Install build/test dependencies
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install Pillow
           npm ci --prefix tests
           cd tests && npx playwright install --with-deps chromium
-      - name: Build white-label deployments
-        run: python3 tools/build-white-label.py
-      - name: Validate white-label instances/build
-        run: python3 tools/validate-white-label.py --dist dist
-      - name: Run all suites
-        run: |
-          set -euo pipefail
-          python3 -m http.server 8765 >/tmp/mediastudio-http.log 2>&1 &
-          SERVER=$!
-          trap 'kill $SERVER 2>/dev/null || true' EXIT
-          sleep 1
-          cd tests
-          npm run test:v41
-          npm run test:white-label
-          npm run test:v411
-          npm run test:v42
-          npm run test:v43
-          npm run test:v431
+
+      - name: Run 13 suites, collect JSON, continue past failures
+        run: bash tests/run-all.sh
+
+      - name: Upload test results (always, including failures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v5-rc-test-results-${{ github.run_id }}
+          path: tests/results
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Job summary
+        if: always()
+        run: python3 tools/write-summary.py

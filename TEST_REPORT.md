@@ -325,7 +325,7 @@
 
 ---
 
-## V5.0 — Professional PNG batch export (5/5)
+## V5.0 — Professional PNG batch export (9/9)
 
 التاريخ: 2026-12-19
 الاختبار: `NODE_PATH=tests/node_modules node tests/run-v50.js`
@@ -336,9 +336,29 @@
 - **تحجيم آمن:** `maxDimension` (16–8192) يقلّب الأبعاد دون تكبير؛ يُفحص مقاس المشروع وسياق canvas.
 - **الواجهة:** `#batchFormat` (SVG/PNG) يمرّر الصيغة إلى زر `#batchExport` وينزّل ZIP.
 - **الرجوع/السلامة:** SVG يبقى افتراضياً؛ اختبار لا يعدّل المشاريع المصدر؛ رفض/حدود موجودة من V4.9.
-- **اختبارات:** PNG صالح مع media/manifest، تحجيم 800×600→400×300، SVG regression، تنزيل واجهة ZIP يحتوي PNG، وعدم تعديل الأصول.
-- **CI:** `test:v50`.
+- **اختبارات:** PNG صالح مع media/manifest، تحجيم 800×600→400×300، SVG regression، تنزيل واجهة ZIP يحتوي PNG، وعدم تعديل الأصول، بالإضافة إلى تحقق بكسلات PNG وتعارض أسماء المعاينة داخل ZIP وتصدير متزامن مع الحفظ التلقائي وميزانية أداء.
+- **CI:** `test:v50`، و`tests/run-all.sh` يشغّل الـ13 suites مع جمع النتائج.
 
 ### القيود
-- التصدير الدفعة SVG/PNG حالياً؛ إدارة ملفات الإخراج/النسخ الاحتياطي باقي.
-- V5.0 نسخة Professional للدفعة، لا نسخة إنتاجية نهائية ولا نشر.
+- القيود: SVG/PNG للدفعة؛ إدارة ملفات الإخراج/النسخ الاحتياطي باقي.
+
+---
+
+## V5.0 RC Hardening — CI, evidence, preview and rollback
+
+التاريخ: 2026-12-19
+النتيجة المحلية: **13/13 suites و80/80 اختبارًا** — `tests/results/SUMMARY.json`.
+
+### ما تم تنفيذه
+- **CI:** `.github/workflows/test.yml` يشغّل `tests/run-all.sh` للـ13 suites، ويواصل تنفيذ الباقي عند أي فشل، ويرفع `tests/results/*.json` والسجلات كـArtifact عبر `actions/upload-artifact@v4` مع `if: always()`؛ وملخص job في GitHub Step Summary.
+- **White-Label:** اختبار فشل `navigator.serviceWorker.register` يثبت أن التطبيق يعمل online داخل namespace الصحيح ويحافظ على عزل المشروع عن `default` بعد إعادة التحميل؛ واختبار ترقية/build قديم مع وسائط PNG صالحة وإصدارات، واستيراد `.mediapack` في build آخر مع بقاء الوسيط/الإصدار.
+- **Migration:** ترقية build مع project/media/version، واستيراد حزمة كاملة في build آخر، ثم حفظ إصدار وإعادة تحميل والتحقق من بقائه.
+- **PNG:** تحقق `getImageData` من بكسلات الخلفية/الشكل/الخارج، ومنع تضارب مسارات sanitized داخل ZIP مع `manifest.projects[].file` فريد، وتصدير دفعة أثناء جونز الحفظ التلقائي (بمواءمة `ST.saveProject`) دون فقدان التعديل.
+- **فيديو/طباعة/أداء:** تصدير فيديو كامل 800ms وتحقق من playable metadata/dimensions؛ طباعة A4 landscape مع تمرير `window.print` فعلي؛ أداء boot/PNG batch مع تسجيل `V5.0-perf.json`.
+- **Preview معزول:** `.github/workflows/preview.yml` يبني `preview/v5.0-rc` ويتحقق ويرفع artifact فقط، بلا deploy؛ `preview/README.md` يشرح منفصلية الأصل/الملف/الملف الشخصي.
+- **خطة استرجاع:** `docs/ROLLBACK.md` يشير إلى `2ac7a8d` كخط أساس معروف، ويراعي تصدير البيانات قبل أي rollback، ولا يمس `main`/مسار Pages.
+
+### القيود
+- CI على GitHub يجب تأكيده بعد الرفع؛ الأدلة المحلية أعلاه وليست بديلاً عن run GitHub.
+- الـ80/80 محليًا عبر Chromium headless؛ بيانات اختبار اصطناعية فقط.
+- لا دمج/نشر قبل اعتماد مركز التنسيق.

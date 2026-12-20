@@ -134,6 +134,58 @@ async function main() {
         await ctx.close();
       }
     });
+    await test('print modal builds landscape A4 and invokes print', async () => {
+      const { ctx, p, errors } = await newPage();
+      try {
+        await open(p);
+        await p.fill('#docTitle', 'بطاقة RC');
+        await p.fill('#docBody', 'نص للطباعة من فحص RC.');
+        await p.selectOption('#printSize', 'landscape');
+        await p.click('#printUpdate');
+        await p.click('#printPdf');
+        console.log('DBG print modal opened');
+        await p.waitForSelector('#printDocModalFrame', { timeout: 5000 });
+        console.log('DBG print iframe present');
+        console.log('DBG print ready', await p.evaluate(() => {
+          const frame = document.querySelector('#printDocModalFrame');
+          return {
+            ready: frame?.contentDocument?.readyState || null,
+            doc: !!frame?.contentDocument,
+            srcdocLen: (frame?.srcdoc || '').length
+          };
+        }));
+        await p.waitForTimeout(1200);
+        const info = await p.evaluate(() => {
+          const frame = document.querySelector('#printDocModalFrame');
+          const ready = frame?.contentDocument?.readyState || null;
+          Object.defineProperty(frame.contentWindow, 'print', {
+            configurable: true,
+            value: () => { frame.contentWindow.__printCalled = true; }
+          });
+          return {
+            ready,
+            srcdoc: frame.srcdoc || '',
+            title: document.getElementById('docTitle')?.value || ''
+          };
+        });
+        console.log('DBG print override', info.ready, info.srcdoc.length);
+        assert(/@page\s*\{size:\s*297mm 210mm/.test(info.srcdoc), 'landscape page size missing');
+        assert(info.srcdoc.includes('بطاقة RC'), 'modal does not use current title');
+        assert(info.srcdoc.includes('نص للطباعة'), 'modal does not use current body');
+        await p.click('#printDocDo');
+        console.log('DBG print clicked', await p.evaluate(() => {
+          const frame = document.querySelector('#printDocModalFrame');
+          return {
+            called: frame?.contentWindow?.__printCalled === true,
+            printType: typeof frame?.contentWindow?.print
+          };
+        }));
+        await p.waitForFunction(() => document.querySelector('#printDocModalFrame')?.contentWindow?.__printCalled === true, null, { timeout: 5000 });
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        await ctx.close();
+      }
+    });
   } finally {
     const passed = results.filter((r) => r.status === 'pass').length;
     const failed = results.filter((r) => r.status === 'fail');

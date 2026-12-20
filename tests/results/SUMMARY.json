@@ -1,0 +1,113 @@
+{
+  "generatedAt": "2026-12-20T00:23:39.682053+00:00",
+  "commit": "11f024ff7f0a060f639896f67be1856c9d9337dd",
+  "suites": [
+    {
+      "suite": "white-label",
+      "status": "pass",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "log": "tests/results/logs/white-label.log"
+    },
+    {
+      "suite": "v41",
+      "status": "pass",
+      "total": 9,
+      "passed": 9,
+      "failed": 0,
+      "log": "tests/results/logs/v41.log"
+    },
+    {
+      "suite": "v411",
+      "status": "pass",
+      "total": 8,
+      "passed": 8,
+      "failed": 0,
+      "log": "tests/results/logs/v411.log"
+    },
+    {
+      "suite": "v42",
+      "status": "pass",
+      "total": 9,
+      "passed": 9,
+      "failed": 0,
+      "log": "tests/results/logs/v42.log"
+    },
+    {
+      "suite": "v43",
+      "status": "pass",
+      "total": 6,
+      "passed": 6,
+      "failed": 0,
+      "log": "tests/results/logs/v43.log"
+    },
+    {
+      "suite": "v431",
+      "status": "pass",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "log": "tests/results/logs/v431.log"
+    },
+    {
+      "suite": "v44",
+      "status": "pass",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "log": "tests/results/logs/v44.log"
+    },
+    {
+      "suite": "v45",
+      "status": "pass",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "log": "tests/results/logs/v45.log"
+    },
+    {
+      "suite": "v46",
+      "status": "pass",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "log": "tests/results/logs/v46.log"
+    },
+    {
+      "suite": "v47",
+      "status": "pass",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "log": "tests/results/logs/v47.log"
+    },
+    {
+      "suite": "v48",
+      "status": "pass",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "log": "tests/results/logs/v48.log"
+    },
+    {
+      "suite": "v49",
+      "status": "pass",
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "log": "tests/results/logs/v49.log"
+    },
+    {
+      "suite": "v50",
+      "status": "pass",
+      "total": 9,
+      "passed": 9,
+      "failed": 0,
+      "log": "tests/results/logs/v50.log"
+    }
+  ],
+  "passed": 13,
+  "failed": 0,
+  "ok": true
+}

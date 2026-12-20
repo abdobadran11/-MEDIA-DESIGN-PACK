@@ -243,6 +243,171 @@ async function main() {
         await ctx.close();
       }
     });
+    await test('PNG batch pixels match source shapes', async () => {
+      const { ctx, p, errors } = await newPage();
+      const id = 'v50-pixel-' + Math.random().toString(36).slice(2, 8);
+      try {
+        await open(p);
+        await p.evaluate(async (id) => {
+          const ST = window.MediaPackStorage;
+          await ST.initStorage();
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="400" height="300" fill="#111827"/><rect x="100" y="80" width="200" height="140" fill="#dc2626"/></svg>';
+          await ST.saveProject({ id, name: 'Pixel PNG', templateId: '01', width: 400, height: 300, svg, media: [] });
+        }, id);
+        const out = await p.evaluate(async (id) => {
+          const r = await window.MediaPackEditor.exportProjectsBatch([id], { format: 'png', download: false });
+          const z = await window.MediaPackZip.readZip(new Uint8Array(await r.zip.arrayBuffer()));
+          const manifest = JSON.parse(new TextDecoder().decode(z.find((e) => e.name === 'manifest.json').data));
+          const png = z.find((e) => e.name.endsWith('.png'));
+          const bmp = await createImageBitmap(new Blob([png.data], { type: 'image/png' }));
+          const c = document.createElement('canvas');
+          c.width = bmp.width; c.height = bmp.height;
+          const cx = c.getContext('2d');
+          cx.drawImage(bmp, 0, 0);
+          const px = (x, y) => Array.from(cx.getImageData(x, y, 1, 1).data);
+          return {
+            manifest,
+            width: bmp.width,
+            height: bmp.height,
+            bg: px(20, 20),
+            rect: px(200, 150),
+            outside: px(350, 250)
+          };
+        }, id);
+        assert.strictEqual(out.width, 400);
+        assert.strictEqual(out.height, 300);
+        assert.strictEqual(out.manifest.projects.length, 1);
+        const close = (a, b, tol = 14) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+        assert(close(out.bg, [17, 24, 39, 255]), `background pixel mismatch: ${out.bg}`);
+        assert(close(out.rect, [220, 38, 38, 255]), `rect pixel mismatch: ${out.rect}`);
+        assert(close(out.outside, [17, 24, 39, 255]), `outside pixel mismatch: ${out.outside}`);
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        await p.evaluate(async (id) => { await window.MediaPackStorage.deleteProject(id); }, id).catch(() => {});
+        await ctx.close();
+      }
+    });
+
+    await test('PNG batch deduplicates sanitized filenames inside ZIP', async () => {
+      const { ctx, p, errors } = await newPage();
+      const ids = [];
+      try {
+        await open(p);
+        for (const name of ['A/B', 'A:B', 'A?B', 'A*B']) {
+          const id = 'v50-collide-' + Math.random().toString(36).slice(2, 8);
+          ids.push(id);
+          await makeProject(p, id, name, false);
+        }
+        const out = await p.evaluate(async (ids) => {
+          const r = await window.MediaPackEditor.exportProjectsBatch(ids, { format: 'svg', download: false });
+          const z = await window.MediaPackZip.readZip(new Uint8Array(await r.zip.arrayBuffer()));
+          const manifest = JSON.parse(new TextDecoder().decode(z.find((e) => e.name === 'manifest.json').data));
+          return { count: r.count, manifest, entries: z.map((e) => e.name) };
+        }, ids);
+        assert.strictEqual(out.count, 4);
+        assert.strictEqual(out.manifest.projects.length, 4);
+        const files = out.manifest.projects.map((x) => x.file);
+        assert.strictEqual(new Set(files).size, 4, `duplicate paths: ${files.join(', ')}`);
+        assert.ok(out.entries.filter((n) => n.endsWith('.svg')).length === 4);
+        assert.strictEqual(new Set(out.entries).size, out.entries.length, 'ZIP contains duplicate entry names');
+        assert.ok(out.manifest.projects.every((x) => out.entries.includes(x.file)));
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        await p.evaluate(async (ids) => {
+          const ST = window.MediaPackStorage;
+          for (const id of ids) await ST.deleteProject(id);
+        }, ids).catch(() => {});
+        await ctx.close();
+      }
+    });
+
+    await test('batch export overlaps autosave without losing edits', async () => {
+      const { ctx, p, errors } = await newPage();
+      const ids = [];
+      try {
+        await open(p);
+        const target = 'v50-race-' + Math.random().toString(36).slice(2, 8);
+        ids.push(target);
+        for (let i = 0; i < 4; i++) {
+          const id = 'v50-race-' + i + '-' + Math.random().toString(36).slice(2, 8);
+          ids.push(id);
+          await makeProject(p, id, `Race ${i}`, false);
+        }
+        await p.evaluate(async (id) => {
+          const ST = window.MediaPackStorage;
+          await ST.initStorage();
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect data-edit-id="bg" width="800" height="600" fill="#111827"/><text data-edit-id="t1" x="40" y="100" font-size="40" fill="#fff">old</text></svg>';
+          await ST.saveProject({ id, name: 'Autosave Race', templateId: '01', width: 800, height: 600, svg, media: [] });
+        }, target);
+        await p.evaluate(async (id) => { await window.MediaPackEditor.openStoredProject(id); }, target);
+        await p.waitForTimeout(400);
+        await p.locator('#preview [data-edit-id="t1"]').click();
+        await p.fill('#textValue', 'autosave-race');
+        await p.waitForTimeout(100);
+        await p.evaluate(() => {
+          const ST = window.MediaPackStorage;
+          window.__origSave = ST.saveProject;
+          window.__saveCalls = 0;
+          ST.saveProject = async (proj) => {
+            window.__saveCalls += 1;
+            await new Promise((r) => setTimeout(r, 2500));
+            return window.__origSave(proj);
+          };
+        });
+        const out = await p.evaluate(async (ids) => {
+          const r = await window.MediaPackEditor.exportProjectsBatch(ids, { format: 'png', download: false });
+          return { count: r.count, manifest: r.manifest };
+        }, ids);
+        await p.waitForFunction(() => window.__saveCalls > 0, null, { timeout: 10000 });
+        await p.waitForFunction(() => (document.getElementById('saveStatus')?.textContent || '').includes('تم الحفظ'), null, { timeout: 15000 }).catch(() => {});
+        const saved = await p.evaluate(async (id) => {
+          const proj = await window.MediaPackStorage.loadProjectAssets(id);
+          return { svg: proj?.svg || '', status: document.getElementById('saveStatus')?.textContent || '' };
+        }, target);
+        assert.strictEqual(out.count, ids.length);
+        assert(saved.svg.includes('autosave-race'), 'edit lost while export overlapped autosave');
+        assert.ok(errors.length === 0, errors.join(' | '));
+      } finally {
+        await p.evaluate(async (ids) => {
+          const ST = window.MediaPackStorage;
+          for (const id of ids) await ST.deleteProject(id);
+        }, ids).catch(() => {});
+        await ctx.close();
+      }
+    });
+
+    await test('performance budgets for boot and PNG batch export', async () => {
+      const { ctx, p, errors } = await newPage();
+      const ids = [];
+      try {
+        const t0 = Date.now();
+        await open(p);
+        const bootMs = Date.now() - t0;
+        for (let i = 0; i < 8; i++) {
+          const id = 'v50-perf-' + i + '-' + Math.random().toString(36).slice(2, 8);
+          ids.push(id);
+          await makeProject(p, id, `Perf ${i}`, false);
+        }
+        const t1 = Date.now();
+        const out = await p.evaluate(async (ids) => {
+          const r = await window.MediaPackEditor.exportProjectsBatch(ids, { format: 'png', download: false });
+          return { count: r.count };
+        }, ids);
+        const batchMs = Date.now() - t1;
+        fs.writeFileSync(path.join(OUT, 'V5.0-perf.json'), JSON.stringify({ bootMs, batchMs, count: out.count }, null, 2));
+        assert.ok(bootMs < 20000, `boot budget exceeded: ${bootMs}ms`);
+        assert.ok(batchMs < 60000, `batch budget exceeded: ${batchMs}ms`);
+        assert.strictEqual(out.count, 8);
+        assert.ok(errors.length === 0, errors.join(' | '));
+        console.log(`PERF boot=${bootMs}ms batch=${batchMs}ms count=${out.count}`);
+      } finally {
+        await p.evaluate(async (ids) => {
+          const ST = window.MediaPackStorage;
+          for (const id of ids) await ST.deleteProject(id);
+        }, ids).catch(() => {});
+        await ctx.close();
+      }
+    });
   } finally {
     const passed = results.filter((r) => r.status === 'pass').length;
     const failed = results.filter((r) => r.status === 'fail');

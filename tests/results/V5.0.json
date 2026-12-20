@@ -3,29 +3,49 @@
     {
       "name": "PNG batch exports valid PNGs with manifest and embedded media",
       "status": "pass",
-      "ms": 2354
+      "ms": 2410
     },
     {
       "name": "PNG batch honors maxDimension scaling",
       "status": "pass",
-      "ms": 1975
+      "ms": 2137
     },
     {
       "name": "SVG batch remains available as a regression path",
       "status": "pass",
-      "ms": 2020
+      "ms": 1601
     },
     {
       "name": "UI format selector exports a downloadable ZIP",
       "status": "pass",
-      "ms": 2754
+      "ms": 2258
     },
     {
       "name": "PNG batch export does not modify source projects",
       "status": "pass",
-      "ms": 1989
+      "ms": 2157
+    },
+    {
+      "name": "PNG batch pixels match source shapes",
+      "status": "pass",
+      "ms": 1991
+    },
+    {
+      "name": "PNG batch deduplicates sanitized filenames inside ZIP",
+      "status": "pass",
+      "ms": 2275
+    },
+    {
+      "name": "batch export overlaps autosave without losing edits",
+      "status": "pass",
+      "ms": 6284
+    },
+    {
+      "name": "performance budgets for boot and PNG batch export",
+      "status": "pass",
+      "ms": 2597
     }
   ],
-  "passed": 5,
+  "passed": 9,
   "failed": 0
 }
