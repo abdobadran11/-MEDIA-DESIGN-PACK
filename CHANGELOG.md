@@ -115,11 +115,12 @@
 - متجر IndexedDB `versions` (DB v2) وواجهات حفظ/استعادة/حذف إصدارات لكل مشروع.
 - إصلاح سجل المشروع لتضمين `file`/`storage` بعد كتابة OPFS، ليُسترجع الوسيط بعد reload.
 - حجب التشغيل عند فقد/تلف الإعدادات بدون snapshot، واستعادة snapshot على نفس namespace.
-- تحقق بادرات كاش SW المستقلة + `tests/run-v431.js` 5/5 + `.github/workflows/test.yml`.
+- تحقق بادرات كاش SW المستقلة + `tests/run-v431.js` 11/11 + `.github/workflows/test.yml`.
+- إصلاح تكرار ids الوسائط قبل كتابة المفاتيح، ورفض size-only بلا SHA-256، وإعادة قراءة إعدادات SW بعد restart بدل متغير عقلي؛ V4.1.1 ينتظر تفعيل SW/الكاش قبل restart.
 - إغلاق نافذة الإصدارات عند تغيير المشروع.
 
 ### ملاحظة
-- CI مضاف، لكن تشغيله على GitHub يلزم تأكيده؛ الاختبارات محلية 5/5.
+- CI مضاف، ويجب تأكيده على GitHub؛ الاختبارات محلية 11/11.
 - V4.4 (استوديو الصور/الوسائط) لم يبدأ.
 
 
@@ -221,6 +222,6 @@
 - `tools/build-white-label.py`: رفض builder لنقص `engine.version/colors.font/rights.developer/rights.notice` وبادرة cachePrefix غير منتهية بـ`-`.
 
 ### النتيجة
-- محليًا: **13/13 suites و83/83 اختبارًا** (`tests/results/SUMMARY.json`).
-- CI على commit `4a6ab0d`: run `50581010413` success، artifact `v5-rc-test-results-50581010413` (ID 17347991535) بنتيجة 13/13 suites و83/83 و`ok=true` بلا stale؛ `npm audit` 0 high. Preview `50581010346` success بلا deploy.
+- محليًا: **13/13 suites و86/86 اختبارًا** (`tests/results/SUMMARY.json`).
+- CI على commit `a0f24cc`: run `50608093479` success، artifact `v5-rc-test-results-50608093479` (ID 17359121938) بنتيجة 13/13 suites و86/86 و`ok=true` بلا stale؛ `npm audit` 0 high. Preview `50608093436` success بلا deploy.
 - لا دمج/نشر قبل اعتماد مركز التنسيق؛ `main`/Pages لم يتغيرا.

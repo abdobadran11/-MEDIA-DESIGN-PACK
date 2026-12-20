@@ -149,7 +149,7 @@
 الفرع: `develop/v4-local-studio` — غير مدمج/منشور.
 الأمر: `NODE_PATH=/tmp/pwtest/node_modules node tests/run-v411.js` (الاختبار يبني `dist/` أولاً).
 النتيجة: **6/6 passed** — النتائج الآلية في `tests/results/V4.1.1.json`.
-الإصدارات المرجعية بعد التغييرات: V4.1 **9/9**، White-Label **5/5**، V4.1.1 **6/6**.
+الإصدارات المرجعية بعد التغييرات: V4.1 **9/9**، White-Label **5/5**، V4.1.1 **8/8**.
 
 | # | الاختبار | النتيجة | الدليل/الإجراء |
 |---|---|---|---|
@@ -172,11 +172,11 @@
 
 ---
 
-## V4.3.1 — Hardening: OPFS recovery, strict White-Label, SW cache safety, CI (8/8)
+## V4.3.1 — Hardening: OPFS recovery, strict White-Label, SW cache safety, CI (11/11)
 
 التاريخ: 2026-12-20
 الاختبار: `NODE_PATH=tests/node_modules node tests/run-v431.js`
-النتيجة: **8/8 passed** — `tests/results/V4.3.1.json`.
+النتيجة: **11/11 passed** — `tests/results/V4.3.1.json`.
 الالتزام: دفعة V4.3.1/V5.0 RC hardening على `develop/v4-local-studio`.
 
 ### ما تم تنفيذه
@@ -190,6 +190,10 @@
 - **CI ضد النتائج القديمة:** `tests/run-all.sh` يمسح نتائج JSON السابقة في بيئة CI قبل التشغيل، ويراجع محليًا أن كل نتيجة أُعيد كتابتها بعد بدء التشغيل (mtime/hash) أو يُعلَّم `stale` ويفشل؛ `SUMMARY.json` لا يمكن أن يوافق على نتيجة غير مُنشأة في هذه الجلسة.
 - **Audit:** تحديث Playwright إلى 1.55.1 (إصلاح تنبيه high) وخطوة `npm audit --audit-level=high` في CI؛ الآن `found 0 vulnerabilities`.
 - إغلاق نافذة الإصدارات عند فتح مشروع آخر (تحذير استقرار).
+- **تكرار مفاتيح الوسائط:** `recoverProjectOpfsMedia` يدمج `media.id` المكرر قبل أي كتابة، ويستخدم `mediaKey(projectId, media.id)`، ويكتب سجل الوسيط بعد تعيين `file`/`storage` الفعلي؛ اختبار يكرر ids ويتحقق أن لم تُكتب أي مفتاح مكرر وأن سجل المشروع لا يحتوي تكرارًا.
+- **SHA-256 إلزامي:** `findOpfsMediaFile` لا يقبل size-only عند غياب `sha256`، وعند وجود hash يجب أن يطابق الملف؛ اسم دقيق قديم لا يُقبل إلا إذا بقي ملف واحد مطابق hash، ويتحقق الاختبار من رفض ملف غير مطابق بحجم مشابه.
+- **استقرار SW بعد restart:** `CONFIG_OK` متغير عقلي؛ بعد إعادة تشغيل المتصفح تُعاد قراءة `white-label.config.json` في أول fetch قبل أي خدمة من الكاش، وإذا كانت ناقصة/غير صالية يُرجع 503 دون الوصول إلى كاش افتراضي/مؤسسي. اختبار V4.1.1 “engine/build update and browser restart” ينتظر تفعيل SW وتحضير الكاش قبل إعادة التشغيل، فيمنع false Offline ويثبت إعادة القراءة.
+- **تحضير الاختبار:** V4.1.1 ينتظر `navigator.serviceWorker.ready` و`cache.match('./index.html')` قبل إغلاق أول سياق، لتفادي حالة انتظار SW وOffline كاذب في الاختبار لا في التطبيق.
 
 ### القيود
 - الإصدارات ما زالت 20 لقطة لكل مشروع، بدون نسخة/تصدير مستقل للسجل؛ يلزم قرار حول دعم الاستيراد/النسخ الاحتياطي.
@@ -350,8 +354,8 @@
 
 ## V5.0 RC Hardening — CI, evidence, preview and rollback
 
-التاريخ: 2026-12-19
-النتيجة المحلية النهائية: **13/13 suites و83/83 اختبارًا** — `tests/results/SUMMARY.json`.
+التاريخ: 2026-12-20
+النتيجة المحلية النهائية: **13/13 suites و86/86 اختبارًا** — `tests/results/SUMMARY.json`.
 
 ### ما تم تنفيذه
 - **CI:** `.github/workflows/test.yml` يشغّل `tests/run-all.sh` للـ13 suites، ويواصل تنفيذ الباقي عند أي فشل، ويرفع `tests/results/*.json` والسجلات كـArtifact عبر `actions/upload-artifact@v4` مع `if: always()`؛ وملخص job في GitHub Step Summary. أضافت خطوة `npm audit --audit-level=high` قبل التشغيل.
@@ -366,12 +370,12 @@
 - **Preview معزول:** `.github/workflows/preview.yml` يبني `preview/v5.0-rc` ويتحقق ويرفع artifact فقط، بلا deploy؛ `preview/README.md` يشرح منفصلية الأصل/الملف/الملف الشخصي.
 - **خطة استرجاع:** `docs/ROLLBACK.md` يشير إلى `2ac7a8d` كخط أساس معروف، ويراعي تصدير البيانات قبل أي rollback، ولا يمس `main`/مسار Pages.
 
-### دليل CI (commit 4a6ab0d)
-- GitHub Actions: `https://github.com/abdobadran11/-MEDIA-DESIGN-PACK/actions/runs/50581010413` — **success** (All 13 suites, 6m34s).
-- Artifact: `v5-rc-test-results-50581010413` (ID `17347991535`)؛ `SUMMARY.json` داخل الـartifact: commit `4a6ab0d...`, `ok=true`, 13 suites، 83/83، لا `stale`.
+### دليل CI (commit a0f24cc)
+- GitHub Actions: `https://github.com/abdobadran11/-MEDIA-DESIGN-PACK/actions/runs/50608093479` — **success** (All 13 suites، 6m58s).
+- Artifact: `v5-rc-test-results-50608093479` (ID `17359121938`)؛ `SUMMARY.json` داخل الـartifact: commit `a0f24cc...`, `ok=true`, 13 suites، 86/86، لا `stale`.
 - `npm audit --audit-level=high` في CI: `found 0 vulnerabilities`.
-- Preview run: `https://github.com/abdobadran11/-MEDIA-DESIGN-PACK/actions/runs/50581010346` — success (no deploy).
+- Preview run: `https://github.com/abdobadran11/-MEDIA-DESIGN-PACK/actions/runs/50608093436` — success (no deploy).
 
 ### القيود
-- GitHub CI وArtifact أعلاه؛ الـ83/83 محليًا عبر Chromium headless وبيانات اختبار اصطناعية.
+- GitHub CI وArtifact أعلاه؛ الـ86/86 محليًا عبر Chromium headless وبيانات اختبار اصطناعية.
 - لا دمج/نشر قبل اعتماد مركز التنسيق.

@@ -87,7 +87,7 @@ python3 -m http.server 8765
 - `studio/sw.js`: precache `preview.jpg`/Cairo، `parentAssets` للبناء، وبادرة default خاصة.
 - `tools/build-white-label.py`: بناء كتالوج مفلتر (سجلات/أصول/extra) + `catalog-manifest.json` + `strictConfig/parentAssets`.
 - `studio/js/catalog.js`: السماح بكتالوجات فرعية وقت التحميل (التحقق الكامل في V4.1).
-- الاختبارات: V4.1 9/9، White-Label 5/5، V4.1.1 6/6 بعد التغييرات.
+- الاختبارات: V4.1 9/9، White-Label 5/5، V4.1.1 8/8 بعد التغييرات.
 - التشغيل: `python3 tools/build-white-label.py` ثم `NODE_PATH=/tmp/pwtest/node_modules node tests/run-v411.js`.
 - قيود: snapshot/registry ليست حاجز أمني (localStorage) والعزل الحقيقي يحتاج origins مستقلة؛ ترحيل بيانات `/studio/` غير آلي؛ امتلاء قرص فعلي/أجهزة/Safari/iOS/تثبيت باقي؛ لا نشر/دمج.
 - الخطوة التالية: مراجعة مركز التنسيق/المالك؛ V4.2 (تحديد متعدد/تجميع/مساطر/إصدارات/لمس) مكتمل 9/9، وV4.3 (Design System/الواجهة) لم يبدأ بعد.
@@ -112,7 +112,7 @@ python3 -m http.server 8765
 - القيود: أساس Shell لا شريحة موحّدة لكل مكوّنات الاستوديوهات؛ التباين الشامل/الأجهزة الحقيقية/تثبيت PWA باقي.
 - V4.4 (استوديو الصور/الوسائط) لم يبدأ بعد.
 
-## V4.3.1 — Hardening (مكتمل 8/8)
+## V4.3.1 — Hardening (مكتمل 11/11)
 
 - إصلاح OPFS media metadata (`file`/`storage`) في `saveProject` لاستعادة الوسائط بعد reload.
 - إضافة `recoverProjectOpfsMedia` لاستعادة وسائط OPFS الموجودة عندما فقد سجل المشروع/الوسيط `file`/`storage`، مع مطابقة دقيقة/حجم+SHA-256 وعدم تسريب orphan؛ اختبار يمسح الحقول ويستعيد الـblob.
@@ -120,7 +120,10 @@ python3 -m http.server 8765
 - رفض White-Label الفارغ/الناقص حتى لو JSON صالح: `validateConfigObject`/`blockConfig` يحتاجان slug/name/engine.version/colors.font+ألوان/storage.namespace/cacheName+prefix/rights.developer+notice؛ بلا snapshot يبقى `missing/isBlocked` ولا يفتح storage. أضيف `ok` وحراسة `activate` في SW لمنع أي `caches.delete` عند فشل تحقق الإعدادات.
 - اختبار حجب التشغيل/عدم فتح `default` عند تلف الإعدادات، واستعادة snapshot على نفس namespace/DB.
 - تحقق بادرات كاش SW لكل نسخة وعدم المسح المتبادل، واختبار فعلي لكاشين بادرتين على إعدادات `{}` يثبت بقاء كاش مؤسسة أخرى.
-- `tests/run-v431.js` 8/8 + `tests/run-all.sh` (جميع Suites، بدون deploy).
+- **تكرار المفاتيح:** `recoverProjectOpfsMedia` يدمج `media.id` المكرر قبل الكتابة، ويكتب السجل بعد تعيين `file`/`storage` الفعلي؛ اختبار يكرر ids ويتحقق من عدم تكرار المفاتيح.
+- **SHA-256:** `findOpfsMediaFile` يرفض size-only بلا hash، ويرفض الملف غير المطابق عند وجود hash؛ اختبار يثبت أن الحجم وحده لا يسترجع ملفًا خاطئًا.
+- **SW بعد restart:** `CONFIG_OK` يُعاد قراءته في أول fetch بعد إعادة تشغيل المتصفح، بلا استخدام كاش افتراضي/مؤسسي إذا كانت الإعدادات ناقصة؛ V4.1.1 ينتظر تفعيل SW/الكاش قبل إعادة التشغيل ويمنع false Offline.
+- `tests/run-v431.js` 11/11 + `tests/run-all.sh` (جميع Suites، بدون deploy).
 - القيود: 20 إصدار لكل مشروع بدون تصدير سجل؛ Chromium headless فقط؛ CI يُؤكد بعد الرفع.
 - V4.4 (استوديو الصور/الوسائط) لم يبدأ.
 
@@ -173,15 +176,15 @@ python3 -m http.server 8765
 
 ---
 
-## V5.0 RC Hardening — CI/evidence/preview/rollback (محلي: 13/13 suites و83/83)
+## V5.0 RC Hardening — CI/evidence/preview/rollback (محلي: 13/13 suites و86/86)
 
 - `tests/run-all.sh` يشغّل الـ13 suites، ويواصل عند الفشل، ويكتب `tests/results/SUMMARY.json`؛ في CI يمسح نتائج JSON السابقة قبل التشغيل، ويرفض ملفات غير مُعاد كتابتها (stale/missing)؛ `.github/workflows/test.yml` ينفذه على GitHub ويرفع `tests/results` كArtifact دائمًا (بما فيه الفشل) + خطوة `npm audit --audit-level=high`.
-- استرجاع OPFS: `recoverProjectOpfsMedia` يعيد ربط الوسائط بلا `file`/`storage` بمطابقة دقيقة/حجم+SHA-256، ولا يحذف أو يسرع orphan؛ اختبار V4.3.1 8/8 يشمل مسح السجلات ثم استعادة الـblob.
+- استرجاع OPFS: `recoverProjectOpfsMedia` يعيد ربط الوسائط بلا `file`/`storage` بمطابقة دقيقة/حجم+SHA-256، ولا يحذف أو يسرع orphan؛ يدمج ids الوسائط المكررة قبل الكتابة، واختبار V4.3.1 11/11 يشمل مسح السجلات ثم استعادة الـblob.
 - White-Label صارم: رفض JSON صالح ناقص/فارغ قبل defaults، وحجب storage/UI بلا snapshot؛ حفظ `rights.notice` في snapshots عبر `normalizeConfig`.
 - SW/cache: `readConfig` يُرجع `ok=false` عند إعدادات ناقصة، و`activate` لا يحذف كاشًا؛ اختبار ينشئ كاشي بادرتين ويحقق بقاءهما على `{}`.
 - V4.1.1: 8/8، مع عزل عند فشل Service Worker وترقية/استيراد project+media+version.
 - V4.5: 5/5 (تصدير فيديو كامل playable)، V4.6: 5/5 (print A4 landscape فعلي)، V4.7: 5/5، V5.0: 9/9 (بكسلات PNG/تعارض أسماء ZIP/تزامن مع autosave/أداء).
 - Audit: Playwright 1.55.1 + `npm audit --audit-level=high` في CI؛ 0 ثغرات high محليًا.
 - `preview/` و`.github/workflows/preview.yml`: preview معزول بلا deploy؛ `docs/ROLLBACK.md` يوثق `2ac7a8d` كخط أساس وخطة backup/verify قبل أي rollback.
-- CI على commit `4a6ab0d`: run `50581010413` success، artifact `v5-rc-test-results-50581010413` (ID 17347991535) بنتيجة 13/13 suites و83/83 و`ok=true` بلا stale؛ `npm audit` 0 high. Preview run `50581010346` success بلا deploy.
+- CI على commit `a0f24cc`: run `50608093479` success (13/13 suites، 86/86، `ok=true` بلا stale، artifact ID `17359121938`)، وnpm audit 0 high؛ preview run `50608093436` success بلا deploy.
 - لا دمج/نشر قبل اعتماد مركز التنسيق؛ `main` ومسار Pages لم يتغيرا.
