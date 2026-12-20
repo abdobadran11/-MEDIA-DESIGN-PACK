@@ -183,4 +183,5 @@ python3 -m http.server 8765
 - V4.5: 5/5 (تصدير فيديو كامل playable)، V4.6: 5/5 (print A4 landscape فعلي)، V4.7: 5/5، V5.0: 9/9 (بكسلات PNG/تعارض أسماء ZIP/تزامن مع autosave/أداء).
 - Audit: Playwright 1.55.1 + `npm audit --audit-level=high` في CI؛ 0 ثغرات high محليًا.
 - `preview/` و`.github/workflows/preview.yml`: preview معزول بلا deploy؛ `docs/ROLLBACK.md` يوثق `2ac7a8d` كخط أساس وخطة backup/verify قبل أي rollback.
+- CI على commit `4a6ab0d`: run `50581010413` success، artifact `v5-rc-test-results-50581010413` (ID 17347991535) بنتيجة 13/13 suites و83/83 و`ok=true` بلا stale؛ `npm audit` 0 high. Preview run `50581010346` success بلا deploy.
 - لا دمج/نشر قبل اعتماد مركز التنسيق؛ `main` ومسار Pages لم يتغيرا.

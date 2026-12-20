@@ -222,5 +222,5 @@
 
 ### النتيجة
 - محليًا: **13/13 suites و83/83 اختبارًا** (`tests/results/SUMMARY.json`).
-- CI على GitHub يلزم تأكيده بعد الرفع؛ Artifact يُرفع حتى عند الفشل.
+- CI على commit `4a6ab0d`: run `50581010413` success، artifact `v5-rc-test-results-50581010413` (ID 17347991535) بنتيجة 13/13 suites و83/83 و`ok=true` بلا stale؛ `npm audit` 0 high. Preview `50581010346` success بلا deploy.
 - لا دمج/نشر قبل اعتماد مركز التنسيق؛ `main`/Pages لم يتغيرا.

@@ -3,27 +3,27 @@
     {
       "name": "invalid video is rejected and export stays blocked",
       "status": "pass",
-      "ms": 2657
+      "ms": 2071
     },
     {
       "name": "valid video loads metadata and preview completes",
       "status": "pass",
-      "ms": 3816
+      "ms": 3875
     },
     {
       "name": "zero-length trim blocks export and downloads nothing",
       "status": "pass",
-      "ms": 4120
+      "ms": 4161
     },
     {
       "name": "target size and bitrate follow quality settings",
       "status": "pass",
-      "ms": 3283
+      "ms": 3320
     },
     {
       "name": "full video export produces a playable file",
       "status": "pass",
-      "ms": 3965
+      "ms": 4468
     }
   ],
   "passed": 5,

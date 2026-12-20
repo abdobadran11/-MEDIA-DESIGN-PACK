@@ -366,7 +366,12 @@
 - **Preview معزول:** `.github/workflows/preview.yml` يبني `preview/v5.0-rc` ويتحقق ويرفع artifact فقط، بلا deploy؛ `preview/README.md` يشرح منفصلية الأصل/الملف/الملف الشخصي.
 - **خطة استرجاع:** `docs/ROLLBACK.md` يشير إلى `2ac7a8d` كخط أساس معروف، ويراعي تصدير البيانات قبل أي rollback، ولا يمس `main`/مسار Pages.
 
+### دليل CI (commit 4a6ab0d)
+- GitHub Actions: `https://github.com/abdobadran11/-MEDIA-DESIGN-PACK/actions/runs/50581010413` — **success** (All 13 suites, 6m34s).
+- Artifact: `v5-rc-test-results-50581010413` (ID `17347991535`)؛ `SUMMARY.json` داخل الـartifact: commit `4a6ab0d...`, `ok=true`, 13 suites، 83/83، لا `stale`.
+- `npm audit --audit-level=high` في CI: `found 0 vulnerabilities`.
+- Preview run: `https://github.com/abdobadran11/-MEDIA-DESIGN-PACK/actions/runs/50581010346` — success (no deploy).
+
 ### القيود
-- CI على GitHub يجب تأكيده بعد الرفع؛ الأدلة المحلية أعلاه وليست بديلاً عن run GitHub.
-- الـ83/83 محليًا عبر Chromium headless؛ بيانات اختبار اصطناعية فقط. تأكيد GitHub يُضاف بعد الرفع/First green run.
+- GitHub CI وArtifact أعلاه؛ الـ83/83 محليًا عبر Chromium headless وبيانات اختبار اصطناعية.
 - لا دمج/نشر قبل اعتماد مركز التنسيق.

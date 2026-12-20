@@ -3,22 +3,22 @@
     {
       "name": "batch export embeds media and writes manifest",
       "status": "pass",
-      "ms": 2193
+      "ms": 2350
     },
     {
       "name": "batch export rejects nonexistent/missing projects",
       "status": "pass",
-      "ms": 1793
+      "ms": 1860
     },
     {
       "name": "batch export does not modify source projects",
       "status": "pass",
-      "ms": 2085
+      "ms": 2094
     },
     {
       "name": "storage panel exposes batch export action",
       "status": "pass",
-      "ms": 2671
+      "ms": 2573
     }
   ],
   "passed": 4,
